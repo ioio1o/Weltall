@@ -318,6 +318,8 @@ namespace Weltall
 			Visitor.Choice("display.graphics_api", Settings.Display.Graphics, {"directx_12", "directx_11"});
 			Visitor.Choice("display.frame_cap", Settings.Display.FrameCap, {"30", "60", "unlocked"});
 			Visitor.Flag("display.hd2d", Settings.Display.bHd2d);
+		Visitor.Choice("display.contact_shading", Settings.Display.ContactShading, {"off", "soft", "strong"});
+		Visitor.Choice("display.light_spill", Settings.Display.LightSpill, {"off", "soft", "strong"});
 
 			auto& Field = Settings.Field;
 			Visitor.Choice("field.sorting", Field.Sorting, {"painters_order", "per_pixel", "scenery_too"});

@@ -42,7 +42,12 @@ namespace Weltall::Sdl
 		void BeginFrame() { ReadyCount = 0; }
 
 		/** Whether scenes brought from their pictures get the HD-2D look. */
-		void SetHd2d(bool bOn) { bHd2d = bOn; }
+		void SetHd2d(bool bOn, float Shading, float Light)
+		{
+			bHd2d = bOn;
+			Hd2dShading = Shading;
+			Hd2dLight = Light;
+		}
 
 		/** Makes Scene ready to be drawn over Area of a target; its pictures' triangles go with those of the frame. Until the next BeginFrame. */
 		const FReadyScene& Prepare(SDL_GPUCopyPass* Copy, const FDisplayScene& Scene, const FDisplayRect& Area);
@@ -75,5 +80,7 @@ namespace Weltall::Sdl
 		std::vector<std::unique_ptr<FReadyScene>> ReadyScenes;
 		std::size_t ReadyCount = 0;
 		bool bHd2d = false;
+		float Hd2dShading = 0.0f;
+		float Hd2dLight = 0.0f;
 	};
 }

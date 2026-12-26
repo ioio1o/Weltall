@@ -57,6 +57,14 @@ namespace Weltall
 		Unlocked,
 	};
 
+	/** How strongly one of the HD-2D effects shows. */
+	enum class EEffectLevel : uint8
+	{
+		Off,
+		Soft,
+		Strong,
+	};
+
 	/** How the player has the game's window. */
 	struct FDisplayOptions
 	{
@@ -80,6 +88,9 @@ namespace Weltall
 		EFrameCap FrameCap = EFrameCap::Unlocked;
 		/** 3D scenes get bloom, depth of field and color grading; what is drawn over them stays as it is. */
 		bool bHd2d = false;
+		/** HD-2D's shading of creases and contacts, and the light bright warm things cast around them. */
+		EEffectLevel ContactShading = EEffectLevel::Soft;
+		EEffectLevel LightSpill = EEffectLevel::Soft;
 
 		bool operator==(const FDisplayOptions&) const = default;
 	};

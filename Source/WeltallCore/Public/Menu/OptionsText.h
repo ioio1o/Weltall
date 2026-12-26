@@ -103,6 +103,9 @@ namespace Weltall::OptionsText
 		inline constexpr FRow BattleFlashes{"Battle flashes", "Reduced dims the bright flashes of attacks and Ethers. Off removes them."};
 		inline constexpr std::array<FWords, 3> BattleFlashesValues{"Original", "Reduced", "Off"};
 		inline constexpr FRow Hd2d{"HD-2D", "Adds bloom, depth of field and color grading to 3D scenes."};
+		inline constexpr FRow ContactShading{"Contact shading", "HD-2D darkens corners and the spots where things meet."};
+		inline constexpr FRow LightSpill{"Light spill", "HD-2D lets fires and lamps light what's around them."};
+		inline constexpr std::array<FWords, 3> EffectValues{"Off", "Soft", "Strong"};
 		inline constexpr FRow FrameRate{"Frame rate", "Caps frames per second. Lower rates save battery."};
 		inline constexpr std::array<FWords, 3> FrameRateValues{"30 FPS", "60 FPS", "Unlocked"};
 		inline constexpr FRow PauseInBackground{"Pause in background", "Pauses the game while you're in another window."};

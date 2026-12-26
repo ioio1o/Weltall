@@ -86,7 +86,10 @@ namespace Weltall::Sdl
 	void FFrameRenderer::Render(SDL_GPUCommandBuffer* Commands, SDL_GPUTexture* Target, int32 Width, int32 Height, const FDisplayOptions& Options,
 		const FDisplayFrame& Frame, const FTouchControlsDraw& Touch)
 	{
-		Scenes->SetHd2d(Options.bHd2d);
+		// The strengths of Off, Soft and Strong.
+		constexpr float Shading[] = {0.0f, 0.3f, 0.6f};
+		constexpr float Light[] = {0.0f, 1.25f, 2.5f};
+		Scenes->SetHd2d(Options.bHd2d, Shading[static_cast<int32>(Options.ContactShading)], Light[static_cast<int32>(Options.LightSpill)]);
 		Show(Commands, Target, Width, Height, Options, Frame, Touch.IsShown());
 		if (Touch.IsShown())
 		{

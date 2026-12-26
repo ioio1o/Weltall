@@ -160,7 +160,7 @@ namespace Weltall
 		namespace Display
 		{
 			enum : int32 { UpdateFirst, FullScreen, WindowSize, WindowMouse, Aspect, IntegerScaling, Sorting, SceneryFilter, SpriteFilter, MovieFilter, Crt, AntiAliasing, Culling, Pilots, Gears, ChapterCards, TextSpeed,
-				AutoAdvance, BattleTextBoxes, BattleSpeed, BattleFlashes, Hd2d, FrameCap, BackgroundPause, WeightUnit, Compass, CardAnimation, GraphicsApi, Updates, UpdatesAtStart, Count };
+				AutoAdvance, BattleTextBoxes, BattleSpeed, BattleFlashes, Hd2d, ContactShading, LightSpill, FrameCap, BackgroundPause, WeightUnit, Compass, CardAnimation, GraphicsApi, Updates, UpdatesAtStart, Count };
 
 			/**
 			 * The rows left out: the window's, the graphics API's and the updates' where the system offers nothing for them, the
@@ -186,6 +186,8 @@ namespace Weltall
 				case UpdatesAtStart:
 					return !Context.Updates.has_value();
 				case Hd2d:
+				case ContactShading:
+				case LightSpill:
 					return !Context.Display.bHasHd2d;
 				case FrameCap:
 					return !Context.Display.bHasFrameCap;
@@ -410,6 +412,10 @@ namespace Weltall
 				return Shown(Text::Display::Compass, ChoiceName(Settings.Field.Compass, Text::Display::CompassValues));
 			case Display::Hd2d:
 				return Shown(Text::Display::Hd2d, OnOff(Settings.Display.bHd2d));
+			case Display::ContactShading:
+				return Shown(Text::Display::ContactShading, ChoiceName(Settings.Display.ContactShading, Text::Display::EffectValues));
+			case Display::LightSpill:
+				return Shown(Text::Display::LightSpill, ChoiceName(Settings.Display.LightSpill, Text::Display::EffectValues));
 			case Display::FrameCap:
 				return Shown(Text::Display::FrameRate, ChoiceName(Settings.Display.FrameCap, Text::Display::FrameRateValues));
 			case Display::GraphicsApi:
@@ -663,6 +669,10 @@ namespace Weltall
 			case Display::Hd2d:
 				Settings.Display.bHd2d = !Settings.Display.bHd2d;
 				return true;
+			case Display::ContactShading:
+				return StepChoice(Settings.Display.ContactShading, Direction, static_cast<int32>(OptionsText::Display::EffectValues.size()));
+			case Display::LightSpill:
+				return StepChoice(Settings.Display.LightSpill, Direction, static_cast<int32>(OptionsText::Display::EffectValues.size()));
 			case Display::FrameCap:
 				return StepChoice(Settings.Display.FrameCap, Direction, static_cast<int32>(OptionsText::Display::FrameRateValues.size()));
 			case Display::GraphicsApi:

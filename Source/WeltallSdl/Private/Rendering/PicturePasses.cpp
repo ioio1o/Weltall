@@ -30,7 +30,8 @@ namespace Weltall::Sdl
 			int32 AreaSize[2] = {};
 			int32 Factor = 1;
 			int32 HasDepth = 0;
-			int32 Padding[2] = {};
+			float Shading = 0.0f;
+			float Light = 0.0f;
 		};
 
 		/** ScreenBlur.hlsl's uniforms. */
@@ -78,7 +79,7 @@ namespace Weltall::Sdl
 		SDL_DrawGPUPrimitives(Pass.Handle(), 3, 1, 0, 0);
 	}
 
-	void FPicturePasses::Hd2d(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, SDL_GPUTexture* Depth, const FDisplayRect& Area, int32 Factor) const
+	void FPicturePasses::Hd2d(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, SDL_GPUTexture* Depth, const FDisplayRect& Area, int32 Factor, float Shading, float Light) const
 	{
 		if (Source == nullptr || !Pass.SetArea(ToSdl(Area)))
 		{
@@ -88,7 +89,7 @@ namespace Weltall::Sdl
 		// Both slots are bound whether or not there is a depth to read.
 		const SDL_GPUTextureSamplerBinding Textures[2] = {Common->ReadNearest(Source), Common->ReadNearest(Depth != nullptr ? Depth : Source)};
 		SDL_BindGPUFragmentSamplers(Pass.Handle(), 0, Textures, 2);
-		const FHd2dParameters Parameters{{Area.X, Area.Y}, {Area.Width, Area.Height}, Factor, Depth != nullptr ? 1 : 0};
+		const FHd2dParameters Parameters{{Area.X, Area.Y}, {Area.Width, Area.Height}, Factor, Depth != nullptr ? 1 : 0, Shading, Light};
 		SDL_PushGPUFragmentUniformData(Pass.Commands(), 0, &Parameters, sizeof(Parameters));
 		SDL_DrawGPUPrimitives(Pass.Handle(), 3, 1, 0, 0);
 	}
