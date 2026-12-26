@@ -142,6 +142,14 @@ namespace Weltall
 		const FFieldSceneMesh& Mesh, FFieldSceneDraw& Draw, IScenePictures* Packs, const FVram* SpriteVram);
 
 	/** The particles' quads as dynamic corners, their states and colours, each drawn between its two ticks' corners and colours. */
+	/**
+	 * Each standing character's quads again, laid flat on the floor under its feet and leaning away from a light at the upper
+	 * left, black and half seen through: its own silhouette as its shadow. FirstCorner and FirstPolygon are where
+	 * AddFieldCharacterQuads put its dynamic corners and polygons. Returns the dynamic corner the shadows' begin at.
+	 */
+	std::size_t AddFieldCastShadows(const FFieldFrame& Latest, const FFieldSceneMesh& Mesh, float Length, std::size_t FirstCorner,
+		std::size_t FirstPolygon, FFieldSceneDraw& Draw);
+
 	void AddFieldParticleQuads(const FFieldFrame& Latest, const FFieldFrame* Previous, const FViewBlend& Views,
 		const FFieldSceneMesh& Mesh, FFieldSceneDraw& Draw);
 

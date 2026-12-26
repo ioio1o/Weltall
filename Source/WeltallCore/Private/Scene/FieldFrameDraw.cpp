@@ -303,6 +303,8 @@ namespace Weltall
 		Draw.bGearsDrawn = DoGearsFitMesh(Latest, Mesh);
 		AddGearColors(Latest, Mesh, Draw);
 		AddGearObjects(Latest, Before, Views, Draw);
+		const std::size_t CharacterCorners = Draw.DynamicCorners.size();
+		const std::size_t CharacterPolygons = Draw.DynamicPolygons.size();
 		AddFieldCharacterQuads(Latest, Before, Views, Mesh, Draw, Packs, SpriteVram);
 		AddFieldParticleQuads(Latest, Before, Views, Mesh, Draw);
 		AddFieldSpriteModels(Latest, Before, Views, Mesh, Draw);
@@ -311,6 +313,10 @@ namespace Weltall
 		AddFieldBackdrop(Latest, Before, Views, Mesh, Draw);
 		AddGearCloths(Latest, Before, Alpha, Mesh, Draw);
 		AddFieldPictureStretch(Scene, Latest, Before, Views, Mesh, Draw);
+		// Shadows need the floor's depth, and are left out of a scene stretched before a painted picture.
+		const bool bCasts = Draw.bDepthBuffer && !Draw.PictureStretch.bStaged;
+		const std::size_t Shadows = AddFieldCastShadows(Latest, Mesh, bCasts ? Options.CastShadowLength : 0.0f, CharacterCorners, CharacterPolygons, Draw);
+		const std::size_t ShadowsEnd = Draw.DynamicCorners.size();
 		if (Before != nullptr)
 		{
 			MoveFieldSceneObjects(Draw, Views.Between);
@@ -351,6 +357,17 @@ namespace Weltall
 			AddWaveGrid(Latest.WideWave, bBlends ? std::span<const FFieldScreenWaveCell>(Before->WideWave) : std::span<const FFieldScreenWaveCell>(),
 				FFieldScreenWave::WideColumns, -FFieldScreenWave::WideMargin, Alpha, Draw.WideWaveGrid);
 			Build(Order.subspan(Waved));
+		}
+		// Over the drawn scene, where the depth keeps them on the floor and off the characters.
+		if (ShadowsEnd > Shadows)
+		{
+			const uint32 First = static_cast<uint32>(Draw.Order.size());
+			for (std::size_t Corner = Shadows; Corner < ShadowsEnd; ++Corner)
+			{
+				Draw.Order.push_back(Mesh.Corners() + static_cast<uint32>(Corner));
+			}
+			Draw.Runs.push_back({First, static_cast<uint32>(ShadowsEnd - Shadows), static_cast<uint8>(EFieldPass::BlendAll), EBlendMode::Average,
+				EFieldRunDepth::OutsideMask, false});
 		}
 		return Before != nullptr;
 	}

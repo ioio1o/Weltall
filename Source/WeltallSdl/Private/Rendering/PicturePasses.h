@@ -27,7 +27,6 @@ namespace Weltall::Sdl
 		float Vignette = 0.0f;
 		float Shafts = 0.0f;
 		float Lighting = 0.0f;
-		float Shadows = 0.0f;
 	};
 
 	/** What is drawn over a rectangle of a target of one format, pixel by pixel: pictures already drawn, and colours. */

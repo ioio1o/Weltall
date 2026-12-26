@@ -1,5 +1,5 @@
 // The HD-2D look over a drawn scene as it is brought into the output, in one pass: depth of field, shading in creases and
-// where things meet, a light from the upper left and the short shadows it casts, haze in the distance, light spilling from bright warm things, sun shafts, bloom from the bright pixels around, a grade and a vignette. Without the scene's
+// where things meet, a light from the upper left haze in the distance, light spilling from bright warm things, sun shafts, bloom from the bright pixels around, a grade and a vignette. Without the scene's
 // depth the depth of field goes by the height on screen (sharp across the middle), and there is no shading or haze.
 //
 // The depth is the scene's: the near plane over the view depth, 0 where nothing is. It is linear across a flat surface on
@@ -29,7 +29,6 @@ cbuffer FHd2dParameters : register(b0, space3)
 	float Vignette;
 	float Shafts;
 	float Lighting;
-	float Shadows;
 };
 
 static const int TapCount = 8;
@@ -99,7 +98,7 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 		Color = Sum / float(1 + 2 * TapCount);
 	}
 
-	if (Focus > 0.0 && Depth > 0.0 && (Lighting > 0.0 || Shadows > 0.0))
+	if (Focus > 0.0 && Depth > 0.0 && Lighting > 0.0)
 	{
 		// The surface here, a flat one being linear in depth across the screen.
 		const float Reach = max(Unit, 1.0);
@@ -116,20 +115,6 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 			const float3 Lit = float3(0.80, 0.84, 0.96) + float3(0.48, 0.39, 0.24) * Diffuse;
 			Color *= lerp(float3(1.0, 1.0, 1.0), Lit, Lighting * Sharp);
 		}
-		if (Shadows > 0.0)
-		{
-			// Towards the light on screen: what stands a little before this surface there hides the light from it.
-			const float2 Toward = normalize(float2(-0.6, -0.8)) * (Unit * 2.5);
-			float Shade = 0.0;
-			[unroll] for (int Step = 1; Step <= 8; ++Step)
-			{
-				const float2 Offset = Toward * float(Step);
-				const float Above = (DepthAt(Center + Offset) - (Depth + dot(Gradient, Offset))) / Depth;
-				const float Hit = smoothstep(0.006, 0.02, Above) * (1.0 - smoothstep(0.08, 0.14, Above));
-				Shade = max(Shade, Hit * (1.0 - float(Step - 1) / 10.0));
-			}
-			Color *= 1.0 - 0.4 * Shadows * Sharp * Shade;
-		}
 	}
 
 	if (Focus > 0.0 && Depth > 0.0)
@@ -144,8 +129,8 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 		}
 		Color *= 1.0 - 0.6 * Shading * (1.0 - Soft * DofStrength) * saturate(Occlusion / 2.0);
 
-		const float Haze = smoothstep(0.12, 0.65, 1.0 - Depth / Focus);
-		Color = lerp(Color, float3(0.10, 0.12, 0.17), 0.35 * HazeStrength * Haze);
+		const float Haze = smoothstep(0.03, 0.4, 1.0 - Depth / Focus);
+		Color = lerp(Color, float3(0.56, 0.63, 0.72), 0.4 * HazeStrength * Haze);
 	}
 
 	if (Light > 0.0)

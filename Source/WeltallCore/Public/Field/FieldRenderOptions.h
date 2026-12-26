@@ -119,6 +119,9 @@ namespace Weltall
 		EBattleFlashes BattleFlashes = EBattleFlashes::Original;
 		ECompassPlacement Compass = ECompassPlacement::Wide;
 
+		/** How long a shadow each character casts on the floor, as a share of its height; 0 none. Set from HD-2D's choice. */
+		float CastShadowLength = 0.0f;
+
 		bool operator==(const FFieldRenderOptions&) const = default;
 	};
 }

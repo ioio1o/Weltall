@@ -32,6 +32,7 @@ namespace Weltall::Sdl
 			int32 Factor = 1;
 			int32 HasDepth = 0;
 			FHd2dStrengths Strengths;
+			float Padding = 0.0f;
 		};
 
 		/** Hd2dGlow.hlsl's uniforms. */
