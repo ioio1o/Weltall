@@ -61,6 +61,10 @@ namespace Weltall::Sdl
 	private:
 		FSceneRenderer() = default;
 
+		/** Sets up the sun's camera over a prepared scene and uploads what it draws with. */
+		void PrepareShadow(SDL_GPUCopyPass* Copy, FReadyScene& Ready, const FDisplayRect& Area);
+		/** Draws what casts shadows into the shadow map, outside any pass. */
+		void DrawShadow(SDL_GPUCommandBuffer* Commands, const FReadyScene& Ready);
 		/** The runs [First, End) of a scene, whose own target is Area of the pass's. */
 		void DrawRuns(const SdlKit::FRenderPass& Pass, const FReadyScene& Ready, const FDisplayRect& Area, const FDisplayRect& Scissor, int32 First, int32 End, bool bDepth);
 		/** The pipeline of a draw's states, made the first time it is asked for; null when it cannot be. */
@@ -81,5 +85,6 @@ namespace Weltall::Sdl
 		std::size_t ReadyCount = 0;
 		bool bHd2d = false;
 		FHd2dStrengths Hd2dStrengths;
+		SdlKit::FGpuPipeline ShadowPipeline;
 	};
 }

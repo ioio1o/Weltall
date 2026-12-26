@@ -236,69 +236,6 @@ namespace Weltall
 		Frames.Finish();
 	}
 
-	std::size_t AddFieldCastShadows(const FFieldFrame& Latest, const FFieldSceneMesh& Mesh, float Length, std::size_t FirstCorner,
-		std::size_t FirstPolygon, FFieldSceneDraw& Draw)
-	{
-		const std::size_t First = Draw.DynamicCorners.size();
-		const FFloat3 Up = Draw.FloorUp;
-		if (Length <= 0.0f || Up.IsZero())
-		{
-			return First;
-		}
-		const auto Along = [&Up](const FFloat3& Point) { return Point.X * Up.X + Point.Y * Up.Y + Point.Z * Up.Z; };
-		// To the right and away from the camera, along the floor.
-		const FFloat3 Leaning(1.0f, 0.0f, 0.6f);
-		const FFloat3 Away = (Leaning - Up * Along(Leaning)).Normalized();
-		// Where a character quad's corner stands in the view.
-		const auto PlaceOfCorner = [&Draw, &Mesh](std::size_t Index)
-		{
-			const FFieldSceneCorner& Corner = Draw.DynamicCorners[Index];
-			if (Corner.Object == Mesh.ViewSpaceObject())
-			{
-				return Corner.Position;
-			}
-			const std::size_t Row = 3 * static_cast<std::size_t>(Corner.Object);
-			return Corner.Position + FFloat3(Draw.Objects[Row].W, Draw.Objects[Row + 1].W, Draw.Objects[Row + 2].W);
-		};
-		constexpr std::size_t QuadCornerCount = std::size(QuadTriangleCorners);
-		std::vector<float> Feet(Latest.Characters.size(), std::numeric_limits<float>::max());
-		for (std::size_t Quad = 0; Quad < Latest.Quads.size(); ++Quad)
-		{
-			float& Foot = Feet[Latest.Quads[Quad].Character];
-			for (std::size_t Corner = 0; Corner < QuadCornerCount; ++Corner)
-			{
-				Foot = std::min(Foot, Along(PlaceOfCorner(FirstCorner + Quad * QuadCornerCount + Corner)));
-			}
-		}
-		for (std::size_t Quad = 0; Quad < Latest.Quads.size(); ++Quad)
-		{
-			const uint16 Character = Latest.Quads[Quad].Character;
-			// What lies flat already, and what water hides the feet of, casts none.
-			if (Latest.Characters[Character].bOnFloor || Latest.Characters[Character].Clip != ESpriteClip::None)
-			{
-				continue;
-			}
-			const uint32 Polygon = Mesh.Polygons() + static_cast<uint32>(Draw.DynamicPolygons.size());
-			for (std::size_t Corner = 0; Corner < QuadCornerCount; ++Corner)
-			{
-				const std::size_t Index = FirstCorner + Quad * QuadCornerCount + Corner;
-				const FFloat3 Point = PlaceOfCorner(Index);
-				const float Height = Along(Point) - Feet[Character];
-				FFieldSceneCorner Out = Draw.DynamicCorners[Index];
-				Out.Position = Point - Up * Height + Away * (Height * Length);
-				Out.Object = Mesh.ViewSpaceObject();
-				Out.Polygon = Polygon;
-				Draw.DynamicCorners.push_back(Out);
-			}
-			FFieldScenePolygonState State = Draw.DynamicPolygons[FirstPolygon + Quad];
-			State.Flags = FieldPolygonFlags::Sprite;
-			Draw.DynamicPolygons.push_back(State);
-			// Black: its texels only give its shape.
-			Draw.Colors.emplace_back(0u, 0u, 0u, 0u);
-		}
-		return First;
-	}
-
 	void AddFieldBackdrop(const FFieldFrame& Latest, const FFieldFrame* Previous, const FViewBlend& Views, const FFieldSceneMesh& Mesh,
 		FFieldSceneDraw& Draw)
 	{

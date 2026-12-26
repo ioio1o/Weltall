@@ -341,6 +341,9 @@ namespace Weltall
 		bool bDepthBuffer = false;
 		/** The world's up in view space, which the shadows' floors face; zero where the shadows are drawn as the painter's order alone. */
 		FFloat3 FloorUp;
+		/** Towards the sun in view space, fixed in the world, and how far ahead the characters stand; zero where no shadows are cast. */
+		FFloat3 Sun;
+		float SunFocus = 0.0f;
 		/**
 		 * What gives a point of the view drawn (its x, y, z and 1) the depth it had in the tick's own, which the sprites'
 		 * ordering-table entries count in: its z, until the view moves on from the tick's.

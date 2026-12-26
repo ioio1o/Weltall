@@ -89,7 +89,7 @@ namespace Weltall::Sdl
 		// The levels step by a quarter of each effect, from none of it.
 		const auto Of = [](EEffectLevel Level) { return 0.25f * static_cast<float>(Level); };
 		Scenes->SetHd2d(Options.bHd2d, {Of(Options.DepthOfField), Of(Options.ContactShading), Of(Options.LightSpill), Of(Options.Haze), Of(Options.Bloom),
-			Of(Options.ColorGrade), Of(Options.Vignette), Of(Options.SunShafts), Of(Options.Lighting)});
+			Of(Options.ColorGrade), Of(Options.Vignette), Of(Options.SunShafts), Of(Options.Lighting), Of(Options.Shadows)});
 		Show(Commands, Target, Width, Height, Options, Frame, Touch.IsShown());
 		if (Touch.IsShown())
 		{

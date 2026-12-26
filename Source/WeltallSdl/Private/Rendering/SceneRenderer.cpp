@@ -175,6 +175,12 @@ namespace Weltall::Sdl
 		/** The HD-2D light spill of the picture, an eighth its size on screen; null when there is none. */
 		SDL_GPUTexture* GlowTarget = nullptr;
 		SdlKit::FKeptTexture Glow;
+		/** The depth of the scene as the sun sees it, what that was drawn with, and how HD-2D reads it. */
+		SDL_GPUTexture* ShadowTarget = nullptr;
+		SdlKit::FKeptTexture Shadow;
+		SdlKit::FStreamBuffer ShadowObjects{SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ};
+		SdlKit::FStreamBuffer ShadowPolygons{SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ};
+		FHd2dView View;
 	};
 
 	SDL_GPUSampleCount FSceneRenderer::MultisampledCount(SDL_GPUDevice* Device, SDL_GPUTextureFormat TargetFormat)
@@ -228,6 +234,8 @@ namespace Weltall::Sdl
 		Ready.DepthTarget = nullptr;
 		Ready.bDepthRead = false;
 		Ready.GlowTarget = nullptr;
+		Ready.ShadowTarget = nullptr;
+		Ready.View = {};
 		const FFieldSceneDraw& Draw = *Scene.Draw;
 		// Samples cannot be read back as one depth, so the HD-2D look takes the place of multisampling where it reads depth.
 		Ready.bMultisampled = !Scene.bOver && !(bHd2d && Draw.bDepthBuffer) && Draw.AntiAliasing == EFieldAntiAliasing::Msaa && Multisampled != SDL_GPU_SAMPLECOUNT_1;
@@ -279,6 +287,19 @@ namespace Weltall::Sdl
 		if (bHd2d && Hd2dStrengths.Light > 0.0f)
 		{
 			Ready.GlowTarget = Ready.Glow.Fit(Device, Format, std::max(1, Area.Width / 8), std::max(1, Area.Height / 8), SDL_GPU_SAMPLECOUNT_1, PictureUsage);
+		}
+		if (bHd2d && Ready.bDepthRead)
+		{
+			const FFloat2 Scale = SceneProjectionScale(Draw, Area.Width, Area.Height);
+			Ready.View.ProjectionScale[0] = Scale.X;
+			Ready.View.ProjectionScale[1] = Scale.Y;
+			Ready.View.Sun[0] = Draw.Sun.X;
+			Ready.View.Sun[1] = Draw.Sun.Y;
+			Ready.View.Sun[2] = Draw.Sun.Z;
+			if (Hd2dStrengths.Shadows > 0.0f && !bStretched)
+			{
+				PrepareShadow(Copy, Ready, Area);
+			}
 		}
 		if (Draw.bWave)
 		{
@@ -350,6 +371,10 @@ namespace Weltall::Sdl
 			}
 			Runs(ColorInto(Picture, nullptr, false), Draw.WaveRuns, RunCount);
 		}
+		if (Ready.ShadowTarget != nullptr)
+		{
+			DrawShadow(Commands, Ready);
+		}
 		if (Ready.GlowTarget != nullptr)
 		{
 			SDL_GPUColorTargetInfo Color{};
@@ -374,11 +399,155 @@ namespace Weltall::Sdl
 		}
 		if (bHd2d)
 		{
-			Passes->Hd2d(Pass, Ready.Picture.Texture.Get(), Ready.bDepthRead ? Ready.DepthTarget : nullptr, Ready.GlowTarget, Ready.Area, Ready.Factor,
-				Hd2dStrengths);
+			Passes->Hd2d(Pass, Ready.Picture.Texture.Get(), Ready.bDepthRead ? Ready.DepthTarget : nullptr, Ready.GlowTarget, Ready.ShadowTarget, Ready.Area, Ready.Factor,
+				Hd2dStrengths, Ready.View);
 			return;
 		}
 		Passes->Copy(Pass, Ready.Picture.Texture.Get(), Ready.Area, Ready.Area.X, Ready.Area.Y, Ready.Factor);
+	}
+
+	namespace
+	{
+		constexpr int32 ShadowMapSize = 2048;
+	}
+
+	void FSceneRenderer::PrepareShadow(SDL_GPUCopyPass* Copy, FReadyScene& Ready, const FDisplayRect& Area)
+	{
+		const FFieldSceneDraw& Draw = *Ready.Draw;
+		const float Focus = Draw.SunFocus;
+		if (Focus <= 0.0f || Draw.Sun.IsZero() || Draw.FloorUp.IsZero())
+		{
+			return;
+		}
+		// Half the width of the ground the map covers: the screen's at the characters' distance, and a margin for what casts from beside it.
+		const float Half = 1.6f * Focus / std::max(Ready.View.ProjectionScale[0], 0.1f);
+		const float Distance = 8.0f * Half;
+		const auto Dot = [](const FFloat3& A, const FFloat3& B) { return A.X * B.X + A.Y * B.Y + A.Z * B.Z; };
+		const auto Cross = [](const FFloat3& A, const FFloat3& B) { return FFloat3(A.Y * B.Z - A.Z * B.Y, A.Z * B.X - A.X * B.Z, A.X * B.Y - A.Y * B.X); };
+		// The sun's camera: x right, y down, z ahead, as the view's.
+		const FFloat3 Forward = Draw.Sun * -1.0f;
+		const FFloat3 Right = Cross(Draw.FloorUp * -1.0f, Forward).Normalized();
+		const FFloat3 Down = Cross(Forward, Right);
+		const FFloat3 Eye = FFloat3(0.0f, 0.0f, Focus) - Forward * Distance;
+		const FFloat3 Axes[3] = {Right, Down, Forward};
+		for (int32 Row = 0; Row < 3; ++Row)
+		{
+			Ready.View.LightRows[Row][0] = Axes[Row].X;
+			Ready.View.LightRows[Row][1] = Axes[Row].Y;
+			Ready.View.LightRows[Row][2] = Axes[Row].Z;
+			Ready.View.LightRows[Row][3] = -Dot(Axes[Row], Eye);
+		}
+		// Each object straight to the sun's camera.
+		std::vector<FFloat4> Objects(Draw.Objects.size());
+		for (std::size_t First = 0; First + 2 < Draw.Objects.size(); First += 3)
+		{
+			for (std::size_t Row = 0; Row < 3; ++Row)
+			{
+				const float* Light = Ready.View.LightRows[Row];
+				const FFloat4& X = Draw.Objects[First];
+				const FFloat4& Y = Draw.Objects[First + 1];
+				const FFloat4& Z = Draw.Objects[First + 2];
+				Objects[First + Row] = FFloat4(Light[0] * X.X + Light[1] * Y.X + Light[2] * Z.X, Light[0] * X.Y + Light[1] * Y.Y + Light[2] * Z.Y,
+					Light[0] * X.Z + Light[1] * Y.Z + Light[2] * Z.Z, Light[0] * X.W + Light[1] * Y.W + Light[2] * Z.W + Light[3]);
+			}
+		}
+		// Sprites stand at their ordering-table entries' depths for the camera; the sun sees them where they are.
+		std::vector<FFieldScenePolygonState> Polygons = Draw.DynamicPolygons;
+		for (FFieldScenePolygonState& Polygon : Polygons)
+		{
+			Polygon.Flags &= (1u << FieldPolygonFlags::EntryShift) - 1;
+		}
+		SDL_GPUTexture* Map = Ready.Shadow.Fit(Device, DepthFormat, ShadowMapSize, ShadowMapSize, SDL_GPU_SAMPLECOUNT_1,
+			SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+		if (Map == nullptr || !Ready.ShadowObjects.SendList(Device, Copy, Objects) || !Ready.ShadowPolygons.SendList(Device, Copy, Polygons))
+		{
+			return;
+		}
+		if (!ShadowPipeline)
+		{
+			// The scene's own shaders: their colour goes nowhere, their discarded texels cast nothing.
+			SDL_GPUGraphicsPipelineCreateInfo Info{};
+			Info.vertex_shader = VertexShader.Get();
+			Info.fragment_shader = PixelShader.Get();
+			Info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+			Info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+			Info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+			Info.rasterizer_state.enable_depth_clip = true;
+			Info.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
+			Info.depth_stencil_state.enable_depth_test = true;
+			Info.depth_stencil_state.enable_depth_write = true;
+			Info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
+			Info.target_info.depth_stencil_format = DepthFormat;
+			Info.target_info.has_depth_stencil_target = true;
+			ShadowPipeline = SdlKit::FGpuPipeline(Device, SDL_CreateGPUGraphicsPipeline(Device, &Info));
+			if (!ShadowPipeline)
+			{
+				SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Shadows cannot be drawn: %s", SDL_GetError());
+				return;
+			}
+		}
+		Ready.ShadowTarget = Map;
+		Ready.View.LightScale = Distance / Half;
+		Ready.View.Bias = 0.02f * Half;
+	}
+
+	void FSceneRenderer::DrawShadow(SDL_GPUCommandBuffer* Commands, const FReadyScene& Ready)
+	{
+		const FFieldSceneDraw& Draw = *Ready.Draw;
+		const FSceneMesh& Mesh = static_cast<const FSceneMesh&>(*Ready.Mesh);
+		const FVramTexture& Vram = static_cast<const FVramTexture&>(*Ready.Vram);
+		SDL_GPUDepthStencilTargetInfo Depth{};
+		Depth.texture = Ready.ShadowTarget;
+		Depth.cycle = true;
+		Depth.clear_depth = 0.0f;
+		Depth.load_op = SDL_GPU_LOADOP_CLEAR;
+		Depth.store_op = SDL_GPU_STOREOP_STORE;
+		Depth.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+		Depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+		SDL_GPURenderPass* Pass = SDL_BeginGPURenderPass(Commands, nullptr, 0, &Depth);
+		SDL_BindGPUGraphicsPipeline(Pass, ShadowPipeline.Get());
+		SDL_GPUBuffer* const VertexStorage[VertexBuffers] = {Mesh.Corners(), Ready.DynamicCorners.Get(), Ready.Order.Get(), Ready.ShadowObjects.Get(),
+			Ready.Colors.Get(), Mesh.Polygons(), Ready.ShadowPolygons.Get()};
+		SDL_GPUBuffer* const PixelStorage[PixelBuffers] = {Mesh.Polygons(), Ready.ShadowPolygons.Get()};
+		SDL_BindGPUVertexStorageBuffers(Pass, 0, VertexStorage, VertexBuffers);
+		SDL_BindGPUFragmentStorageBuffers(Pass, 0, PixelStorage, PixelBuffers);
+		const FVramTexture::FUpscaled Upscaled = Vram.Upscaled();
+		const SDL_GPUTextureSamplerBinding Textures[OwnTextures] = {
+			Common->ReadNearest(Vram.Units()),
+			Common->ReadNearest(Upscaled.Indexed4 != nullptr ? Upscaled.Indexed4 : Vram.Units()),
+			Common->ReadNearest(Upscaled.Indexed8 != nullptr ? Upscaled.Indexed8 : Vram.Units()),
+		};
+		const auto Replacements = Vram.Replacements().Bindings(*Common, Vram.Units());
+		SDL_BindGPUFragmentSamplers(Pass, 0, Textures, OwnTextures);
+		SDL_BindGPUFragmentSamplers(Pass, OwnTextures, Replacements.data(), static_cast<Uint32>(Replacements.size()));
+
+		FVertexParameters VertexParameters;
+		VertexParameters.ProjectionScale = {Ready.View.LightScale, Ready.View.LightScale};
+		VertexParameters.StaticCorners = Mesh.Mesh().Corners();
+		VertexParameters.StaticPolygons = Mesh.Mesh().Polygons();
+		FPixelParameters PixelParameters;
+		PixelParameters.StaticPolygons = VertexParameters.StaticPolygons;
+		// Only the shape counts: the nearest texel will do.
+		PixelParameters.Filter = static_cast<uint32>(EFieldTextureFilter::Nearest);
+		PixelParameters.SpriteFilter = PixelParameters.Filter;
+		PixelParameters.Replacements = Vram.Replacements().Parameters();
+		PixelParameters.ColorScale = 1.0f;
+		PixelParameters.OutputAlpha = 1.0f;
+		for (const FFieldDrawRun& Run : Draw.Runs)
+		{
+			// What is solid: not the flat backgrounds, the painted shadows or the see-through texels.
+			if (Run.Depth == EFieldRunDepth::None || Run.Depth == EFieldRunDepth::OutsideMask || Run.Depth == EFieldRunDepth::PushedBack
+				|| Run.Pass == static_cast<uint8>(EFieldPass::SemiTransparentTexels))
+			{
+				continue;
+			}
+			VertexParameters.FirstVertex = Run.FirstVertex;
+			SDL_PushGPUVertexUniformData(Commands, 0, &VertexParameters, sizeof(VertexParameters));
+			PixelParameters.DrawPass = Run.Pass;
+			SDL_PushGPUFragmentUniformData(Commands, 0, &PixelParameters, sizeof(PixelParameters));
+			SDL_DrawGPUPrimitives(Pass, Run.VertexCount / 3 * 3, 1, 0, 0);
+		}
+		SDL_EndGPURenderPass(Pass);
 	}
 
 	void FSceneRenderer::DrawRuns(const SdlKit::FRenderPass& Pass, const FReadyScene& Ready, const FDisplayRect& Area, const FDisplayRect& Scissor,

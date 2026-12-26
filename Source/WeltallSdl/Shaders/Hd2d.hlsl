@@ -1,9 +1,9 @@
-// The HD-2D look over a drawn scene as it is brought into the output, in one pass: depth of field, shading in creases and
-// where things meet, a light from the upper left haze in the distance, light spilling from bright warm things, sun shafts, bloom from the bright pixels around, a grade and a vignette. Without the scene's
+// The HD-2D look over a drawn scene as it is brought into the output, in one pass: depth of field, ambient occlusion,
+// the sun and the shadows it casts, haze in the distance, light spilling from bright warm things, sun shafts, bloom from the bright pixels around, a grade and a vignette. Without the scene's
 // depth the depth of field goes by the height on screen (sharp across the middle), and there is no shading or haze.
 //
-// The depth is the scene's: the near plane over the view depth, 0 where nothing is. It is linear across a flat surface on
-// screen, so a pixel farther than the mean of two opposite neighbours lies in a crease.
+// The depth is the scene's: the near plane over the view depth, 0 where nothing is. With the camera's projection it
+// gives back where each pixel lies in view space.
 
 #include "SdlBindings.hlsli"
 #include "SceneResolveRules.ush"
@@ -11,6 +11,8 @@
 SDL_PIXEL_TEXTURE(float4, Scene, 0);
 SDL_PIXEL_TEXTURE(float4, SceneDepth, 1);
 SDL_PIXEL_TEXTURE(float4, GlowMap, 2);
+// The scene's depth as the sun's camera sees it.
+SDL_PIXEL_TEXTURE(float4, ShadowMap, 3);
 
 cbuffer FHd2dParameters : register(b0, space3)
 {
@@ -29,6 +31,13 @@ cbuffer FHd2dParameters : register(b0, space3)
 	float Vignette;
 	float Shafts;
 	float Lighting;
+	float Shadows;
+	// The scene's camera (FieldSceneRules.ush, its near plane 1) and the sun's, whose scale is 0 without a shadow map.
+	float2 ProjectionScale;
+	float LightScale;
+	float Bias;
+	float4 Sun;
+	float4 LightRows[3];
 };
 
 static const int TapCount = 8;
@@ -66,12 +75,47 @@ float FocusDepth()
 	return Count > 0.0 ? Sum / Count : 0.0;
 }
 
-// The change in depth a pixel across Step, taken from the side that changes less, so that no edge is straddled.
-float Slope(float2 Center, float2 Step, float Depth)
+// Where the pixel At of the scene lies in view space (x right, y down, z ahead).
+float3 ViewAt(float2 At, float Depth)
 {
-	const float After = DepthAt(Center + Step) - Depth;
-	const float Before = Depth - DepthAt(Center - Step);
-	return (abs(After) < abs(Before) ? After : Before) / length(Step);
+	const float2 Ndc = At / float2(AreaSize * Factor) * float2(2.0, -2.0) + float2(-1.0, 1.0);
+	const float Z = 1.0 / Depth;
+	return float3(Ndc.x * Z / ProjectionScale.x, -Ndc.y * Z / ProjectionScale.y, Z);
+}
+
+// The way from here to the neighbour across Step, taken from the side nearer in depth, so that no edge is straddled.
+float3 Tangent(float2 Center, float2 Step, float3 Here)
+{
+	const float2 To = floor(Center + Step) + 0.5;
+	const float2 From = floor(Center - Step) + 0.5;
+	const float After = DepthAt(To);
+	const float Before = DepthAt(From);
+	const float3 Forward = After > 0.0 ? ViewAt(To, After) - Here : float3(1e9, 1e9, 1e9);
+	const float3 Back = Before > 0.0 ? Here - ViewAt(From, Before) : float3(1e9, 1e9, 1e9);
+	return abs(Forward.z) < abs(Back.z) ? Forward : Back;
+}
+
+// The share of the sun hidden from a point, smoothed over the map's neighbouring texels.
+float ShadowAt(float3 Point)
+{
+	const float4 P = float4(Point, 1.0);
+	const float3 Light = float3(dot(LightRows[0], P), dot(LightRows[1], P), dot(LightRows[2], P));
+	const float2 Uv = Light.xy * (LightScale / Light.z) * 0.5 + 0.5;
+	if (any(Uv < 0.0) || any(Uv > 1.0))
+	{
+		return 0.0;
+	}
+	float Hidden = 0.0;
+	[unroll] for (int Y = -2; Y <= 2; ++Y)
+	{
+		[unroll] for (int X = -2; X <= 2; ++X)
+		{
+			const int2 At = clamp(int2(Uv * 2048.0 + float2(float(X), float(Y)) * 1.5), int2(0, 0), int2(2047, 2047));
+			const float Caster = ShadowMap.Load(int3(At, 0)).r;
+			Hidden += Caster > 1.0 / max(Light.z - Bias, 1.0) ? 1.0 : 0.0;
+		}
+	}
+	return Hidden / 25.0;
 }
 
 float4 MainPS(float4 Position : SV_Position) : SV_Target0
@@ -98,36 +142,48 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 		Color = Sum / float(1 + 2 * TapCount);
 	}
 
-	if (Focus > 0.0 && Depth > 0.0 && Lighting > 0.0)
-	{
-		// The surface here, a flat one being linear in depth across the screen.
-		const float Reach = max(Unit, 1.0);
-		const float2 Gradient = float2(Slope(Center, float2(Reach, 0.0), Depth), Slope(Center, float2(0.0, Reach), Depth));
-		const float Sharp = 1.0 - 0.5 * saturate(Soft * DofStrength);
-		if (Lighting > 0.0)
-		{
-			// Its normal towards the camera (x right, y down, z away), the lens taken as one and a half screen heights long.
-			const float2 Size = float2(AreaSize * Factor);
-			const float Lens = 1.5 * Size.y;
-			const float Middle = Depth - dot(Gradient, Center - 0.5 * Size);
-			const float3 Normal = -normalize(float3(Gradient * Lens, Middle));
-			const float Diffuse = saturate(dot(Normal, normalize(float3(-0.5, -0.7, -0.5))));
-			const float3 Lit = float3(0.80, 0.84, 0.96) + float3(0.48, 0.39, 0.24) * Diffuse;
-			Color *= lerp(float3(1.0, 1.0, 1.0), Lit, Lighting * Sharp);
-		}
-	}
-
 	if (Focus > 0.0 && Depth > 0.0)
 	{
-		// Thin lines in creases and contacts: small differences only, so that no halo rings what stands apart.
-		float Occlusion = 0.0;
-		[unroll] for (int Index = 0; Index < TapCount / 2; ++Index)
+		const float2 Pixel = floor(Center) + 0.5;
+		const float3 Here = ViewAt(Pixel, Depth);
+		const float Reach = max(Unit, 1.0);
+		float3 Normal = normalize(cross(Tangent(Center, float2(Reach, 0.0), Here), Tangent(Center, float2(0.0, Reach), Here)));
+		// Towards the camera.
+		Normal = dot(Normal, Here) > 0.0 ? -Normal : Normal;
+		const float Sharp = 1.0 - 0.5 * saturate(Soft * DofStrength);
+		const bool bSunny = dot(Sun.xyz, Sun.xyz) > 0.0;
+		const float Hidden = LightScale > 0.0 ? ShadowAt(Here + Normal * Bias) : 0.0;
+
+		if (Lighting > 0.0 && bSunny)
 		{
-			const float2 Offset = Taps[Index] * (Unit * 1.2);
-			const float Crease = ((DepthAt(Center + Offset) + DepthAt(Center - Offset)) * 0.5 - Depth) / Depth;
-			Occlusion += smoothstep(0.004, 0.03, Crease) * (1.0 - smoothstep(0.05, 0.1, Crease));
+			const float Diffuse = saturate(dot(Normal, Sun.xyz)) * (1.0 - Hidden);
+			const float3 Lit = float3(0.82, 0.86, 0.97) + float3(0.40, 0.33, 0.20) * Diffuse;
+			Color *= lerp(float3(1.0, 1.0, 1.0), Lit, Lighting * Sharp);
 		}
-		Color *= 1.0 - 0.6 * Shading * (1.0 - Soft * DofStrength) * saturate(Occlusion / 2.0);
+		// Shadows are cooler than what the sun reaches.
+		Color *= lerp(float3(1.0, 1.0, 1.0), float3(0.50, 0.54, 0.70), saturate(Shadows * Hidden * Sharp));
+
+		if (Shading > 0.0)
+		{
+			// Ambient occlusion: how much of the sky over the surface nearby things cover, within a few pixels' width of them.
+			const float Radius = Unit * 9.0;
+			const float Range = 2.0 * Radius * Here.z / (ProjectionScale.y * float(AreaSize.y * Factor));
+			const float Turn = 6.2831853 * frac(52.9829189 * frac(dot(Position.xy, float2(0.06711056, 0.00583715))));
+			float Covered = 0.0;
+			[unroll] for (int Index = 0; Index < 12; ++Index)
+			{
+				const float Angle = Turn + 2.39996 * float(Index);
+				const float2 At = floor(Center + float2(cos(Angle), sin(Angle)) * (Radius * sqrt((float(Index) + 0.5) / 12.0))) + 0.5;
+				const float There = DepthAt(At);
+				if (There > 0.0)
+				{
+					const float3 Way = ViewAt(At, There) - Here;
+					const float Length = max(length(Way), 1e-4);
+					Covered += saturate(dot(Normal, Way) / Length - 0.15) * saturate(1.0 - Length / Range);
+				}
+			}
+			Color *= 1.0 - saturate(Covered * (Shading * 0.35)) * (1.0 - Soft * DofStrength);
+		}
 
 		const float Haze = smoothstep(0.03, 0.4, 1.0 - Depth / Focus);
 		Color = lerp(Color, float3(0.56, 0.63, 0.72), 0.4 * HazeStrength * Haze);
@@ -163,8 +219,8 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 	{
 		const float Across = Uv.x * float(AreaSize.x) / float(AreaSize.y) - 0.5 * Uv.y;
 		const float Beam = saturate(sin(Across * 11.0) * 0.6 + sin(Across * 23.0 + 1.7) * 0.4);
-		const float3 Sun = float3(1.0, 0.9, 0.65) * (0.22 * Shafts * Beam * saturate(1.0 - 1.1 * Uv.y));
-		Color = 1.0 - (1.0 - saturate(Color)) * (1.0 - Sun);
+		const float3 Ray = float3(1.0, 0.9, 0.65) * (0.22 * Shafts * Beam * saturate(1.0 - 1.1 * Uv.y));
+		Color = 1.0 - (1.0 - saturate(Color)) * (1.0 - Ray);
 	}
 
 	const float2 Out = Uv - 0.5;

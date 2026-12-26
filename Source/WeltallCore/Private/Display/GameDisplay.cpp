@@ -16,18 +16,6 @@
 
 namespace Weltall
 {
-	namespace
-	{
-		/** The scenes' options, with the shadows HD-2D's choice has the characters cast. */
-		FFieldRenderOptions RenderOptions(const FPlayerSettings& Settings)
-		{
-			FFieldRenderOptions Options = Settings.Field;
-			// 100% casts a shadow 1.2 times as long as the character is high.
-			Options.CastShadowLength = Settings.Display.bHd2d ? 0.3f * static_cast<float>(Settings.Display.Shadows) : 0.0f;
-			return Options;
-		}
-	}
-
 	FGameDisplay::FGameDisplay(IDisplayDevice& Device, std::string InVersion)
 		: Notice(Device), Credits(Device), Movie(Device), Field(Device), Menu(Device), WorldMap(Device), Battle(Device), Battling(Device),
 		  Overlays(Device, std::move(InVersion))
@@ -45,7 +33,7 @@ namespace Weltall
 	void FGameDisplay::Follow(FGameRun& Game, bool bNewProgram)
 	{
 		FGameLoop& Loop = *Game.Loop();
-		const FFieldRenderOptions Options = RenderOptions(Game.Settings());
+		const FFieldRenderOptions& Options = Game.Settings().Field;
 		if (const FBootNotice* BootNotice = Loop.Notice())
 		{
 			Notice.Follow(*BootNotice);
@@ -127,7 +115,7 @@ namespace Weltall
 			return;
 		}
 		const float Alpha = Game.FrameAlpha();
-		const FFieldRenderOptions Options = RenderOptions(Game.Settings());
+		const FFieldRenderOptions& Options = Game.Settings().Field;
 		if (Loop->Stage() == EGameLoopStage::Boot)
 		{
 			Notice.Capture(Alpha, Frame);
@@ -157,7 +145,7 @@ namespace Weltall
 	bool FGameDisplay::CaptureField(const FGameRun& Game, const FFieldProgram& Program, FDisplayFrame& Frame)
 	{
 		const float Alpha = Game.FrameAlpha();
-		const FFieldRenderOptions Options = RenderOptions(Game.Settings());
+		const FFieldRenderOptions& Options = Game.Settings().Field;
 		const FGameSession& Session = *Game.Session();
 		if (Program.Credits() != nullptr && Credits.Capture(Alpha, Frame))
 		{

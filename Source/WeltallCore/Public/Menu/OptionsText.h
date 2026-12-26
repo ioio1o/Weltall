@@ -105,8 +105,8 @@ namespace Weltall::OptionsText
 		inline constexpr std::array<FWords, 3> BattleFlashesValues{"Original", "Reduced", "Off"};
 		inline constexpr FRow Hd2d{"HD-2D", "Adds bloom, depth of field and color grading to 3D scenes."};
 		inline constexpr FRow DepthOfField{"Depth of field", "Blurs what is nearer or farther than the player."};
-		inline constexpr FRow Lighting{"Lighting", "Lights surfaces from the upper left, warm in the light and cool away from it."};
-		inline constexpr FRow Shadows{"Shadows", "Characters cast their shadows on the floor."};
+		inline constexpr FRow Lighting{"Lighting", "Lights surfaces by the sun, warm in the light and cool away from it."};
+		inline constexpr FRow Shadows{"Shadows", "The sun casts real-time shadows from characters and scenery."};
 		inline constexpr FRow ContactShading{"Ambient occlusion", "Darkens corners and the spots where things meet."};
 		inline constexpr FRow LightSpill{"Light spill", "HD-2D lets fires and lamps light what's around them."};
 		inline constexpr FRow Haze{"Fog", "A pale mist over what is far behind the player."};
