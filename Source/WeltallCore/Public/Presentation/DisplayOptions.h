@@ -61,8 +61,12 @@ namespace Weltall
 	enum class EEffectLevel : uint8
 	{
 		Off,
-		Soft,
-		Strong,
+		Quarter,
+		Half,
+		ThreeQuarters,
+		Full,
+		FiveQuarters,
+		ThreeHalves,
 	};
 
 	/** How the player has the game's window. */
@@ -89,13 +93,15 @@ namespace Weltall
 		/** 3D scenes get bloom, depth of field and color grading; what is drawn over them stays as it is. */
 		bool bHd2d = false;
 		/** How strongly each of HD-2D's effects shows. */
-		EEffectLevel DepthOfField = EEffectLevel::Strong;
-		EEffectLevel ContactShading = EEffectLevel::Soft;
-		EEffectLevel LightSpill = EEffectLevel::Soft;
-		EEffectLevel Haze = EEffectLevel::Strong;
-		EEffectLevel Bloom = EEffectLevel::Strong;
-		EEffectLevel ColorGrade = EEffectLevel::Strong;
-		EEffectLevel Vignette = EEffectLevel::Strong;
+		EEffectLevel DepthOfField = EEffectLevel::Full;
+		EEffectLevel Lighting = EEffectLevel::Half;
+		EEffectLevel Shadows = EEffectLevel::Half;
+		EEffectLevel ContactShading = EEffectLevel::Half;
+		EEffectLevel LightSpill = EEffectLevel::Half;
+		EEffectLevel Haze = EEffectLevel::Full;
+		EEffectLevel Bloom = EEffectLevel::Full;
+		EEffectLevel ColorGrade = EEffectLevel::Full;
+		EEffectLevel Vignette = EEffectLevel::Full;
 		EEffectLevel SunShafts = EEffectLevel::Off;
 
 		bool operator==(const FDisplayOptions&) const = default;

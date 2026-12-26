@@ -32,7 +32,15 @@ namespace Weltall::Sdl
 			int32 Factor = 1;
 			int32 HasDepth = 0;
 			FHd2dStrengths Strengths;
-			float Padding[2] = {};
+		};
+
+		/** Hd2dGlow.hlsl's uniforms. */
+		struct FGlowParameters
+		{
+			float SourceSize[2] = {};
+			float TargetSize[2] = {};
+			int32 HasDepth = 0;
+			int32 Padding[3] = {};
 		};
 
 		/** ScreenBlur.hlsl's uniforms. */
@@ -59,7 +67,7 @@ namespace Weltall::Sdl
 		Passes->Common = &Common;
 		Passes->CopyPipeline = SdlKit::MakeFullscreenPipeline(Device, {SceneResolveMainPSSpirv, SceneResolveMainPSMsl, "MainPS"}, Bindings(1, 1), TargetFormat);
 		Passes->Hd2dPipeline = SdlKit::MakeFullscreenPipeline(Device, {Hd2dMainPSSpirv, Hd2dMainPSMsl, "MainPS"}, Bindings(3, 1), TargetFormat);
-		Passes->GlowPipeline = SdlKit::MakeFullscreenPipeline(Device, {Hd2dGlowMainPSSpirv, Hd2dGlowMainPSMsl, "MainPS"}, Bindings(1, 1), TargetFormat);
+		Passes->GlowPipeline = SdlKit::MakeFullscreenPipeline(Device, {Hd2dGlowMainPSSpirv, Hd2dGlowMainPSMsl, "MainPS"}, Bindings(2, 1), TargetFormat);
 		Passes->StretchPipeline = SdlKit::MakeFullscreenPipeline(Device, {PictureStretchMainPSSpirv, PictureStretchMainPSMsl, "MainPS"}, Bindings(1, 1), TargetFormat);
 		Passes->FillPipeline = SdlKit::MakeFullscreenPipeline(Device, {FillMainPSSpirv, FillMainPSMsl, "MainPS"}, Bindings(0, 1), TargetFormat);
 		Passes->BlurPipeline = SdlKit::MakeFullscreenPipeline(Device, {ScreenBlurMainPSSpirv, ScreenBlurMainPSMsl, "MainPS"}, Bindings(1, 1), TargetFormat);
@@ -102,13 +110,14 @@ namespace Weltall::Sdl
 		SDL_DrawGPUPrimitives(Pass.Handle(), 3, 1, 0, 0);
 	}
 
-	void FPicturePasses::Hd2dGlow(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, int32 Width, int32 Height) const
+	void FPicturePasses::Hd2dGlow(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, SDL_GPUTexture* Depth, int32 Width, int32 Height) const
 	{
 		SDL_BindGPUGraphicsPipeline(Pass.Handle(), GlowPipeline.Get());
-		const SDL_GPUTextureSamplerBinding Texture = Common->ReadNearest(Source);
-		SDL_BindGPUFragmentSamplers(Pass.Handle(), 0, &Texture, 1);
-		const float Parameters[4] = {static_cast<float>(Width), static_cast<float>(Height), static_cast<float>(Pass.Width()), static_cast<float>(Pass.Height())};
-		SDL_PushGPUFragmentUniformData(Pass.Commands(), 0, Parameters, sizeof(Parameters));
+		const SDL_GPUTextureSamplerBinding Textures[2] = {Common->ReadNearest(Source), Common->ReadNearest(Depth != nullptr ? Depth : Source)};
+		SDL_BindGPUFragmentSamplers(Pass.Handle(), 0, Textures, 2);
+		const FGlowParameters Parameters{{static_cast<float>(Width), static_cast<float>(Height)},
+			{static_cast<float>(Pass.Width()), static_cast<float>(Pass.Height())}, Depth != nullptr ? 1 : 0};
+		SDL_PushGPUFragmentUniformData(Pass.Commands(), 0, &Parameters, sizeof(Parameters));
 		SDL_DrawGPUPrimitives(Pass.Handle(), 3, 1, 0, 0);
 	}
 

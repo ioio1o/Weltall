@@ -1,5 +1,5 @@
 // The HD-2D look over a drawn scene as it is brought into the output, in one pass: depth of field, shading in creases and
-// where things meet, haze in the distance, light spilling from bright warm things, sun shafts, bloom from the bright pixels around, a grade and a vignette. Without the scene's
+// where things meet, a light from the upper left and the short shadows it casts, haze in the distance, light spilling from bright warm things, sun shafts, bloom from the bright pixels around, a grade and a vignette. Without the scene's
 // depth the depth of field goes by the height on screen (sharp across the middle), and there is no shading or haze.
 //
 // The depth is the scene's: the near plane over the view depth, 0 where nothing is. It is linear across a flat surface on
@@ -19,7 +19,7 @@ cbuffer FHd2dParameters : register(b0, space3)
 	int2 AreaSize;
 	int Factor;
 	int HasDepth;
-	// How much of each effect shows: 0 none, 1 all of it.
+	// How much of each effect shows: 0 none, 1 the effect as designed.
 	float DofStrength;
 	float Shading;
 	float Light;
@@ -28,6 +28,8 @@ cbuffer FHd2dParameters : register(b0, space3)
 	float Grade;
 	float Vignette;
 	float Shafts;
+	float Lighting;
+	float Shadows;
 };
 
 static const int TapCount = 8;
@@ -65,6 +67,14 @@ float FocusDepth()
 	return Count > 0.0 ? Sum / Count : 0.0;
 }
 
+// The change in depth a pixel across Step, taken from the side that changes less, so that no edge is straddled.
+float Slope(float2 Center, float2 Step, float Depth)
+{
+	const float After = DepthAt(Center + Step) - Depth;
+	const float Before = Depth - DepthAt(Center - Step);
+	return (abs(After) < abs(Before) ? After : Before) / length(Step);
+}
+
 float4 MainPS(float4 Position : SV_Position) : SV_Target0
 {
 	const int2 Local = int2(Position.xy) - AreaOrigin;
@@ -87,6 +97,39 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 			Sum += SceneAt(Center + Taps[(Index + 1) % TapCount] * (Radius * 0.5));
 		}
 		Color = Sum / float(1 + 2 * TapCount);
+	}
+
+	if (Focus > 0.0 && Depth > 0.0 && (Lighting > 0.0 || Shadows > 0.0))
+	{
+		// The surface here, a flat one being linear in depth across the screen.
+		const float Reach = max(Unit, 1.0);
+		const float2 Gradient = float2(Slope(Center, float2(Reach, 0.0), Depth), Slope(Center, float2(0.0, Reach), Depth));
+		const float Sharp = 1.0 - 0.5 * saturate(Soft * DofStrength);
+		if (Lighting > 0.0)
+		{
+			// Its normal towards the camera (x right, y down, z away), the lens taken as one and a half screen heights long.
+			const float2 Size = float2(AreaSize * Factor);
+			const float Lens = 1.5 * Size.y;
+			const float Middle = Depth - dot(Gradient, Center - 0.5 * Size);
+			const float3 Normal = -normalize(float3(Gradient * Lens, Middle));
+			const float Diffuse = saturate(dot(Normal, normalize(float3(-0.5, -0.7, -0.5))));
+			const float3 Lit = float3(0.80, 0.84, 0.96) + float3(0.48, 0.39, 0.24) * Diffuse;
+			Color *= lerp(float3(1.0, 1.0, 1.0), Lit, Lighting * Sharp);
+		}
+		if (Shadows > 0.0)
+		{
+			// Towards the light on screen: what stands a little before this surface there hides the light from it.
+			const float2 Toward = normalize(float2(-0.6, -0.8)) * (Unit * 2.5);
+			float Shade = 0.0;
+			[unroll] for (int Step = 1; Step <= 8; ++Step)
+			{
+				const float2 Offset = Toward * float(Step);
+				const float Above = (DepthAt(Center + Offset) - (Depth + dot(Gradient, Offset))) / Depth;
+				const float Hit = smoothstep(0.006, 0.02, Above) * (1.0 - smoothstep(0.08, 0.14, Above));
+				Shade = max(Shade, Hit * (1.0 - float(Step - 1) / 10.0));
+			}
+			Color *= 1.0 - 0.4 * Shadows * Sharp * Shade;
+		}
 	}
 
 	if (Focus > 0.0 && Depth > 0.0)

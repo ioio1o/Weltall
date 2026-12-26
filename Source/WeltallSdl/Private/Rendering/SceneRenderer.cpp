@@ -357,7 +357,7 @@ namespace Weltall::Sdl
 			Color.load_op = SDL_GPU_LOADOP_DONT_CARE;
 			Color.store_op = SDL_GPU_STOREOP_STORE;
 			const SdlKit::FRenderPass Pass(Commands, Color, std::max(1, Ready.Area.Width / 8), std::max(1, Ready.Area.Height / 8));
-			Passes->Hd2dGlow(Pass, Picture, Ready.Width, Ready.Height);
+			Passes->Hd2dGlow(Pass, Picture, Ready.bDepthRead ? Ready.DepthTarget : nullptr, Ready.Width, Ready.Height);
 		}
 	}
 

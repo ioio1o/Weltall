@@ -1048,12 +1048,12 @@ TEST_CASE("HD-2D is offered where the frontend draws it, off until chosen, and k
 	const int32 Rows = FSettingsPages::RowCount(ESettingsPage::Display, Context);
 	Context.Display.bHasHd2d = true;
 	CHECK(FSettingsPages::RowCount(ESettingsPage::Display, Context) == Rows);
-	REQUIRE(FSettingsPages::RowCount(ESettingsPage::Hd2d, Context) == 9);
+	REQUIRE(FSettingsPages::RowCount(ESettingsPage::Hd2d, Context) == 11);
 	CHECK(FSettingsPages::Row(ESettingsPage::Hd2d, 0, Settings, false, Context).Label == Text::Display::Hd2d.Label);
 	CHECK_FALSE(Settings.Display.bHd2d);
 	REQUIRE(FSettingsPages::Step(ESettingsPage::Hd2d, 0, 1, Settings, bCustom, Context));
 	CHECK(ReadPlayerSettings(WritePlayerSettings(Settings)).Display.bHd2d);
-	for (int32 Row = 1; Row < 9; ++Row)
+	for (int32 Row = 1; Row < 11; ++Row)
 	{
 		REQUIRE(FSettingsPages::Step(ESettingsPage::Hd2d, Row, 1, Settings, bCustom, Context));
 	}

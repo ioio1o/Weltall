@@ -305,15 +305,17 @@ namespace Weltall
 			EEffectLevel FDisplayOptions::* Level;
 		};
 
-		const std::array<FHd2dEffect, 8> Hd2dEffects{{
+		const std::array<FHd2dEffect, 10> Hd2dEffects{{
 			{OptionsText::Display::DepthOfField, &FDisplayOptions::DepthOfField},
+			{OptionsText::Display::Lighting, &FDisplayOptions::Lighting},
+			{OptionsText::Display::Shadows, &FDisplayOptions::Shadows},
 			{OptionsText::Display::ContactShading, &FDisplayOptions::ContactShading},
 			{OptionsText::Display::LightSpill, &FDisplayOptions::LightSpill},
 			{OptionsText::Display::Haze, &FDisplayOptions::Haze},
+			{OptionsText::Display::SunShafts, &FDisplayOptions::SunShafts},
 			{OptionsText::Display::Bloom, &FDisplayOptions::Bloom},
 			{OptionsText::Display::ColorGrade, &FDisplayOptions::ColorGrade},
 			{OptionsText::Display::Vignette, &FDisplayOptions::Vignette},
-			{OptionsText::Display::SunShafts, &FDisplayOptions::SunShafts},
 		}};
 	}
 
