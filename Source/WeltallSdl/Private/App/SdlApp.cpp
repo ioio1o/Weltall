@@ -18,6 +18,7 @@
 #include "Rendering/GpuDisplayDevice.h"
 #include "Textures/TextureModLibrary.h"
 
+#include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_log.h>
 #include <SDL3/SDL_timer.h>
 
@@ -183,6 +184,8 @@ namespace Weltall::Sdl
 		{
 			Window->SetMode(Display.bFullScreen, {Display.WindowSize.Width, Display.WindowSize.Height});
 		}
+		// The pace of SDL's calls to Iterate; 0 leaves it to the display's refresh.
+		SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, Display.FrameCap == EFrameCap::Thirty ? "30" : Display.FrameCap == EFrameCap::Sixty ? "60" : "0");
 		Followed = Display;
 		bWindowFollowed = true;
 	}
@@ -190,6 +193,7 @@ namespace Weltall::Sdl
 	FDisplayModes FSdlApp::DisplayModes() const
 	{
 		FDisplayModes Modes;
+		Modes.bHasFrameCap = true;
 #if !defined(SDL_PLATFORM_IOS) && !defined(SDL_PLATFORM_ANDROID)
 		Modes.bSupportsFullscreen = true;
 		for (const SdlKit::FWindow::FSize& Size : Window->DisplaySizes())

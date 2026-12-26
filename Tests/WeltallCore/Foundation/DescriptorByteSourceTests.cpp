@@ -12,7 +12,9 @@ using namespace Weltall;
 
 TEST_CASE("A file known by its descriptor alone is read at any place, a pipe refused", "[Foundation]")
 {
-	std::string Name = "/tmp/weltall-descriptor-XXXXXX";
+	const char* TempDir = std::getenv("TMPDIR");
+    std::string Name = (TempDir && *TempDir ? TempDir : "/tmp");
+    Name += "/weltall-descriptor-XXXXXX";
 	const int File = ::mkstemp(Name.data());
 	REQUIRE(File >= 0);
 	::unlink(Name.c_str());

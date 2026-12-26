@@ -49,6 +49,14 @@ namespace Weltall
 		DirectX11,
 	};
 
+	/** How many frames a second the game draws at most; unlocked, as many as the display shows. */
+	enum class EFrameCap : uint8
+	{
+		Thirty,
+		Sixty,
+		Unlocked,
+	};
+
 	/** How the player has the game's window. */
 	struct FDisplayOptions
 	{
@@ -69,6 +77,7 @@ namespace Weltall
 		/** In full screen the game always holds the mouse. */
 		EWindowMouse WindowMouse = EWindowMouse::Captured;
 		EGraphicsApi Graphics = EGraphicsApi::DirectX12;
+		EFrameCap FrameCap = EFrameCap::Unlocked;
 
 		bool operator==(const FDisplayOptions&) const = default;
 	};
@@ -86,5 +95,7 @@ namespace Weltall
 		FDisplaySize Window;
 		bool bSupportsFullscreen = false;
 		bool bHasGraphicsApis = false;
+		/** Whether the frontend can hold the frame rate to a cap. */
+		bool bHasFrameCap = false;
 	};
 }

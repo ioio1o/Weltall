@@ -102,6 +102,8 @@ namespace Weltall::OptionsText
 		inline constexpr std::array<FWords, 2> BattleTextBoxesValues{"Original", "Fit to text"};
 		inline constexpr FRow BattleFlashes{"Battle flashes", "Reduced dims the bright flashes of attacks and Ethers. Off removes them."};
 		inline constexpr std::array<FWords, 3> BattleFlashesValues{"Original", "Reduced", "Off"};
+		inline constexpr FRow FrameRate{"Frame rate", "Caps frames per second. Lower rates save battery."};
+		inline constexpr std::array<FWords, 3> FrameRateValues{"30 FPS", "60 FPS", "Unlocked"};
 		inline constexpr FRow PauseInBackground{"Pause in background", "Pauses the game while you're in another window."};
 		inline constexpr FRow WeightUnit{"Weight units", "The units for characters' weight on the Status screen."};
 		inline constexpr std::array<FWords, 2> WeightUnitValues{"Pounds", "Kilograms"};

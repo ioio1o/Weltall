@@ -1016,3 +1016,26 @@ TEST_CASE("Every row's words are in the game's font and fit their places on the 
 		}
 	});
 }
+
+TEST_CASE("The frame rate is offered where the frontend can cap it, and steps through 30, 60 and unlocked", "[Menu]")
+{
+	FPlayerSettings Settings;
+	bool bCustom = false;
+	FSettingsContext Context = WideDisplay;
+	const int32 Rows = FSettingsPages::RowCount(ESettingsPage::Display, Context);
+	Context.Display.bHasFrameCap = true;
+	REQUIRE(FSettingsPages::RowCount(ESettingsPage::Display, Context) == Rows + 1);
+	int32 Row = 0;
+	while (Row < Rows && FSettingsPages::Row(ESettingsPage::Display, Row, Settings, false, Context).Label != Text::Display::FrameRate.Label)
+	{
+		++Row;
+	}
+	REQUIRE(Row < Rows);
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, Row, Settings, false, Context).Value == "Unlocked");
+	for (const std::string_view Value : {"30 FPS", "60 FPS", "Unlocked"})
+	{
+		REQUIRE(FSettingsPages::Step(ESettingsPage::Display, Row, 1, Settings, bCustom, Context));
+		CHECK(FSettingsPages::Row(ESettingsPage::Display, Row, Settings, false, Context).Value == Value);
+		CHECK(ReadPlayerSettings(WritePlayerSettings(Settings)).Display.FrameCap == Settings.Display.FrameCap);
+	}
+}
