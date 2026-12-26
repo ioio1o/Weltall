@@ -92,7 +92,13 @@ function(weltall_sdl_content TARGET)
 	add_custom_command(TARGET ${TARGET} POST_BUILD VERBATIM COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${FILES} "${BESIDE}")
 endfunction()
 
-add_executable(WeltallSdl "${CMAKE_CURRENT_SOURCE_DIR}/Private/Main.cpp")
+if(ANDROID)
+	# libmain.so, which SDL's activity loads and runs.
+	add_library(WeltallSdl SHARED "${CMAKE_CURRENT_SOURCE_DIR}/Private/Main.cpp")
+	set_target_properties(WeltallSdl PROPERTIES OUTPUT_NAME main)
+else()
+	add_executable(WeltallSdl "${CMAKE_CURRENT_SOURCE_DIR}/Private/Main.cpp")
+endif()
 target_link_libraries(WeltallSdl PRIVATE WeltallSdlFrontend)
 target_compile_options(WeltallSdl PRIVATE ${WELTALL_WARNINGS})
 if(MSVC)
@@ -111,9 +117,12 @@ set_target_properties(WeltallSdl PROPERTIES
 	MACOSX_BUNDLE_SHORT_VERSION_STRING "${WELTALL_VERSION}"
 	MACOSX_BUNDLE_BUNDLE_VERSION "${WELTALL_VERSION}"
 	MACOSX_BUNDLE_INFO_PLIST "${APPLE_FILES}/Info-${APPLE_PLATFORM}.plist")
-weltall_sdl_content(WeltallSdl)
+# The Android package takes the content as its assets (Android/app/build.gradle).
+if(NOT ANDROID)
+	weltall_sdl_content(WeltallSdl)
+endif()
 
-if(NOT IOS)
+if(NOT IOS AND NOT ANDROID)
 	# Renders the game's screens to PNG files without a window, for checking the frontend's drawing (Tools/RenderScreen.cpp).
 	add_executable(WeltallSdlRender "${CMAKE_CURRENT_SOURCE_DIR}/Tools/RenderScreen.cpp")
 	target_link_libraries(WeltallSdlRender PRIVATE WeltallSdlFrontend)

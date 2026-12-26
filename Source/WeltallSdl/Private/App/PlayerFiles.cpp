@@ -11,7 +11,7 @@ namespace Weltall::Sdl
 		FPlayerProfile FindProfile()
 		{
 			const std::filesystem::path Program = SdlKit::ProgramFolder();
-#if defined(SDL_PLATFORM_IOS)
+#if defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_ANDROID)
 			// Where the player reaches their saves and the log through the Files app.
 			return {Program / "Settings", Program / "Saves"};
 #else

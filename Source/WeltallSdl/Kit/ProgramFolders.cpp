@@ -1,6 +1,10 @@
 #include "Kit/ProgramFolders.h"
 
 #include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_platform_defines.h>
+#if defined(SDL_PLATFORM_ANDROID)
+#include <SDL3/SDL_system.h>
+#endif
 
 #if defined(SDL_PLATFORM_WINDOWS)
 #define WIN32_LEAN_AND_MEAN
@@ -64,12 +68,20 @@ namespace SdlKit
 
 	std::filesystem::path ContentFolder()
 	{
+#if defined(SDL_PLATFORM_ANDROID)
+		// Where the launcher copies the package's assets (SetupActivity).
+		return FolderOf(SDL_GetAndroidInternalStoragePath()) / "content";
+#else
 		return FolderOf(SDL_GetBasePath());
+#endif
 	}
 
 	std::filesystem::path ProgramFolder()
 	{
-#if defined(SDL_PLATFORM_IOS)
+#if defined(SDL_PLATFORM_ANDROID)
+		// Shared storage, where the player reaches the discs, saves and log.
+		return "/storage/emulated/0/Weltall";
+#elif defined(SDL_PLATFORM_IOS)
 		return FolderOf(SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS));
 #else
 		const std::filesystem::path Content = ContentFolder();

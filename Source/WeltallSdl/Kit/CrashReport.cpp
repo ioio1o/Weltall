@@ -16,7 +16,9 @@
 
 #include <dbghelp.h>
 #else
+#if !defined(SDL_PLATFORM_ANDROID)
 #include <execinfo.h>
+#endif
 #include <fcntl.h>
 #include <unistd.h>
 #endif
@@ -25,7 +27,7 @@ namespace SdlKit
 {
 	namespace
 	{
-		constexpr int MostCalls = 62;
+		[[maybe_unused]] constexpr int MostCalls = 62;
 
 #if defined(SDL_PLATFORM_WINDOWS)
 		/** What the system itself gives a program that ends itself. */
@@ -163,8 +165,10 @@ namespace SdlKit
 			{
 				char Line[96];
 				AddLine(Line, std::snprintf(Line, sizeof(Line), "Error: The program crashed: signal %d (%d) at %p, called from\n", Signal, Info->si_code, Info->si_addr));
+#if !defined(SDL_PLATFORM_ANDROID)
 				void* Calls[MostCalls] = {};
 				backtrace_symbols_fd(Calls, backtrace(Calls, MostCalls), LogFile);
+#endif
 			}
 			// The system's own way with it is back in place.
 			raise(Signal);
@@ -196,8 +200,10 @@ namespace SdlKit
 			return;
 		}
 		// The first call loads what it needs, which a broken program may not be able to.
+#if !defined(SDL_PLATFORM_ANDROID)
 		void* Call = nullptr;
 		backtrace(&Call, 1);
+#endif
 		stack_t Stack{};
 		Stack.ss_sp = HandlerStack;
 		Stack.ss_size = sizeof(HandlerStack);

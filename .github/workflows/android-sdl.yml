@@ -1,0 +1,54 @@
+# Builds the SDL frontend as a debug-signed Android APK (arm64).
+name: Android SDL
+
+on:
+  push:
+    branches: [touch-swipe-l1r1]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  VULKAN_SDK_VERSION: 1.4.357.0
+  SDL_VERSION: 3.4.20
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # The shader compilers (dxc and spirv-cross) come with the Vulkan SDK.
+      - name: Install the Vulkan SDK
+        run: |
+          mkdir -p "$HOME/VulkanSDK"
+          curl -sSfL "https://sdk.lunarg.com/sdk/download/${VULKAN_SDK_VERSION}/linux/vulkansdk-linux-x86_64-${VULKAN_SDK_VERSION}.tar.xz" \
+            | tar -xJ -C "$HOME/VulkanSDK"
+          echo "VULKAN_SDK=$HOME/VulkanSDK/${VULKAN_SDK_VERSION}/x86_64" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$HOME/VulkanSDK/${VULKAN_SDK_VERSION}/x86_64/lib" >> "$GITHUB_ENV"
+
+      # SDL's own Gradle project and Java side, with this app's files over its.
+      - name: Make the Gradle project
+        run: |
+          curl -sSfL "https://github.com/libsdl-org/SDL/releases/download/release-${SDL_VERSION}/SDL3-${SDL_VERSION}.tar.gz" | tar -xz -C "$RUNNER_TEMP"
+          mkdir -p out
+          cp -R "$RUNNER_TEMP/SDL3-${SDL_VERSION}/android-project" out/android
+          rm -rf out/android/app/jni out/android/app/src/main/res out/android/app/build.gradle
+          cp -R Android/app/. out/android/app/
+
+      - name: Build the APK
+        working-directory: out/android
+        run: bash ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: weltall-sdl-android
+          path: out/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
