@@ -80,6 +80,10 @@ namespace Weltall::Sdl
 	std::unique_ptr<FSdlApp> FSdlApp::Start(int ArgumentCount, char** Arguments)
 	{
 		SDL_SetAppMetadata(Title, WELTALL_VERSION, "io.github.roman215.weltall");
+#if defined(SDL_PLATFORM_ANDROID)
+		// Landscape from the start, whichever way the phone is held: the window's own choice would follow the sensor.
+		SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+#endif
 		if (!SDL_Init(SDL_INIT_VIDEO))
 		{
 			SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "SDL cannot start: %s", SDL_GetError());
@@ -194,6 +198,7 @@ namespace Weltall::Sdl
 	{
 		FDisplayModes Modes;
 		Modes.bHasFrameCap = true;
+		Modes.bHasHd2d = true;
 #if !defined(SDL_PLATFORM_IOS) && !defined(SDL_PLATFORM_ANDROID)
 		Modes.bSupportsFullscreen = true;
 		for (const SdlKit::FWindow::FSize& Size : Window->DisplaySizes())

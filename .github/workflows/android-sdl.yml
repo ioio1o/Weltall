@@ -42,6 +42,8 @@ jobs:
           cp -R "$RUNNER_TEMP/SDL3-${SDL_VERSION}/android-project" out/android
           rm -rf out/android/app/jni out/android/app/src/main/res out/android/app/build.gradle
           cp -R Android/app/. out/android/app/
+          mkdir -p out/android/app/src/main/res/mipmap-xxxhdpi
+          cp Source/WeltallSdl/Apple/Icon60x60@3x.png out/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
 
       - name: Build the APK
         working-directory: out/android

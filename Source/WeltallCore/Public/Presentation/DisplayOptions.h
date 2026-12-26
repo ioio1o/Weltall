@@ -78,6 +78,8 @@ namespace Weltall
 		EWindowMouse WindowMouse = EWindowMouse::Captured;
 		EGraphicsApi Graphics = EGraphicsApi::DirectX12;
 		EFrameCap FrameCap = EFrameCap::Unlocked;
+		/** 3D scenes get bloom, depth of field and color grading; what is drawn over them stays as it is. */
+		bool bHd2d = false;
 
 		bool operator==(const FDisplayOptions&) const = default;
 	};
@@ -97,5 +99,7 @@ namespace Weltall
 		bool bHasGraphicsApis = false;
 		/** Whether the frontend can hold the frame rate to a cap. */
 		bool bHasFrameCap = false;
+		/** Whether the frontend draws the HD-2D effects. */
+		bool bHasHd2d = false;
 	};
 }

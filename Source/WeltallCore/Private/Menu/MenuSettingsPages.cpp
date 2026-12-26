@@ -160,7 +160,7 @@ namespace Weltall
 		namespace Display
 		{
 			enum : int32 { UpdateFirst, FullScreen, WindowSize, WindowMouse, Aspect, IntegerScaling, Sorting, SceneryFilter, SpriteFilter, MovieFilter, Crt, AntiAliasing, Culling, Pilots, Gears, ChapterCards, TextSpeed,
-				AutoAdvance, BattleTextBoxes, BattleSpeed, BattleFlashes, FrameCap, BackgroundPause, WeightUnit, Compass, CardAnimation, GraphicsApi, Updates, UpdatesAtStart, Count };
+				AutoAdvance, BattleTextBoxes, BattleSpeed, BattleFlashes, Hd2d, FrameCap, BackgroundPause, WeightUnit, Compass, CardAnimation, GraphicsApi, Updates, UpdatesAtStart, Count };
 
 			/**
 			 * The rows left out: the window's, the graphics API's and the updates' where the system offers nothing for them, the
@@ -185,6 +185,8 @@ namespace Weltall
 					return !Context.Updates || Context.bUpdateFirst;
 				case UpdatesAtStart:
 					return !Context.Updates.has_value();
+				case Hd2d:
+					return !Context.Display.bHasHd2d;
 				case FrameCap:
 					return !Context.Display.bHasFrameCap;
 				default:
@@ -406,6 +408,8 @@ namespace Weltall
 				return Shown(Text::Display::WeightUnit, ChoiceName(Settings.WeightUnit, Text::Display::WeightUnitValues));
 			case Display::Compass:
 				return Shown(Text::Display::Compass, ChoiceName(Settings.Field.Compass, Text::Display::CompassValues));
+			case Display::Hd2d:
+				return Shown(Text::Display::Hd2d, OnOff(Settings.Display.bHd2d));
 			case Display::FrameCap:
 				return Shown(Text::Display::FrameRate, ChoiceName(Settings.Display.FrameCap, Text::Display::FrameRateValues));
 			case Display::GraphicsApi:
@@ -656,6 +660,9 @@ namespace Weltall
 				return StepChoice(Settings.WeightUnit, Direction, static_cast<int32>(OptionsText::Display::WeightUnitValues.size()));
 			case Display::Compass:
 				return StepChoice(Settings.Field.Compass, Direction, static_cast<int32>(OptionsText::Display::CompassValues.size()));
+			case Display::Hd2d:
+				Settings.Display.bHd2d = !Settings.Display.bHd2d;
+				return true;
 			case Display::FrameCap:
 				return StepChoice(Settings.Display.FrameCap, Direction, static_cast<int32>(OptionsText::Display::FrameRateValues.size()));
 			case Display::GraphicsApi:

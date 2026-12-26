@@ -86,6 +86,7 @@ namespace Weltall::Sdl
 	void FFrameRenderer::Render(SDL_GPUCommandBuffer* Commands, SDL_GPUTexture* Target, int32 Width, int32 Height, const FDisplayOptions& Options,
 		const FDisplayFrame& Frame, const FTouchControlsDraw& Touch)
 	{
+		Scenes->SetHd2d(Options.bHd2d);
 		Show(Commands, Target, Width, Height, Options, Frame, Touch.IsShown());
 		if (Touch.IsShown())
 		{

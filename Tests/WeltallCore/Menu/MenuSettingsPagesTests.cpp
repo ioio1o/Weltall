@@ -1039,3 +1039,23 @@ TEST_CASE("The frame rate is offered where the frontend can cap it, and steps th
 		CHECK(ReadPlayerSettings(WritePlayerSettings(Settings)).Display.FrameCap == Settings.Display.FrameCap);
 	}
 }
+
+TEST_CASE("HD-2D is offered where the frontend draws it, off until chosen, and kept with the settings", "[Menu]")
+{
+	FPlayerSettings Settings;
+	bool bCustom = false;
+	FSettingsContext Context = WideDisplay;
+	const int32 Rows = FSettingsPages::RowCount(ESettingsPage::Display, Context);
+	Context.Display.bHasHd2d = true;
+	REQUIRE(FSettingsPages::RowCount(ESettingsPage::Display, Context) == Rows + 1);
+	int32 Row = 0;
+	while (Row < Rows && FSettingsPages::Row(ESettingsPage::Display, Row, Settings, false, Context).Label != Text::Display::Hd2d.Label)
+	{
+		++Row;
+	}
+	REQUIRE(Row < Rows);
+	CHECK_FALSE(Settings.Display.bHd2d);
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, Row, 1, Settings, bCustom, Context));
+	CHECK(Settings.Display.bHd2d);
+	CHECK(ReadPlayerSettings(WritePlayerSettings(Settings)).Display.bHd2d);
+}

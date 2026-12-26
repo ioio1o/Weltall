@@ -103,6 +103,8 @@ namespace Weltall::MenuTexts
 			{"Battle flashes", "Destellos en batalla"},
 			{"Reduced dims the bright flashes of attacks and Ethers. Off removes them.", "Suavizados atenúa los destellos de ataques y Ethers. No los quita."},
 			{"Reduced", "Suavizados"},
+			{"HD-2D", "HD-2D"},
+			{"Adds bloom, depth of field and color grading to 3D scenes.", "Añade resplandor, profundidad de campo y color a las escenas 3D."},
 			{"Frame rate", "Fotogramas"},
 			{"Caps frames per second. Lower rates save battery.", "Limita los fotogramas por segundo. Menos ahorra batería."},
 			{"30 FPS", "30 FPS"},

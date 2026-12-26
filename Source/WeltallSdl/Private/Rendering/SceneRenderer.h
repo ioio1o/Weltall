@@ -41,6 +41,9 @@ namespace Weltall::Sdl
 		/** A new display frame: the scenes prepared for the last are let go. */
 		void BeginFrame() { ReadyCount = 0; }
 
+		/** Whether scenes brought from their pictures get the HD-2D look. */
+		void SetHd2d(bool bOn) { bHd2d = bOn; }
+
 		/** Makes Scene ready to be drawn over Area of a target; its pictures' triangles go with those of the frame. Until the next BeginFrame. */
 		const FReadyScene& Prepare(SDL_GPUCopyPass* Copy, const FDisplayScene& Scene, const FDisplayRect& Area);
 
@@ -71,5 +74,6 @@ namespace Weltall::Sdl
 		std::unordered_map<uint32, SdlKit::FGpuPipeline> Pipelines;
 		std::vector<std::unique_ptr<FReadyScene>> ReadyScenes;
 		std::size_t ReadyCount = 0;
+		bool bHd2d = false;
 	};
 }

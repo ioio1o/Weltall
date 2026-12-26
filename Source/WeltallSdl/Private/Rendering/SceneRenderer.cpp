@@ -344,6 +344,11 @@ namespace Weltall::Sdl
 			DrawRuns(Pass, Ready, Ready.Area, Ready.Area, 0, static_cast<int32>(Ready.Draw->Runs.size()), false);
 			return;
 		}
+		if (bHd2d)
+		{
+			Passes->Hd2d(Pass, Ready.Picture.Texture.Get(), Ready.Area, Ready.Factor);
+			return;
+		}
 		Passes->Copy(Pass, Ready.Picture.Texture.Get(), Ready.Area, Ready.Area.X, Ready.Area.Y, Ready.Factor);
 	}
 

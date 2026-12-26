@@ -103,6 +103,8 @@ namespace Weltall::MenuTexts
 			{"Battle flashes", "Lampi in battaglia"},
 			{"Reduced dims the bright flashes of attacks and Ethers. Off removes them.", "Ridotti attenua i lampi di attacchi ed Ether. No li toglie."},
 			{"Reduced", "Ridotti"},
+			{"HD-2D", "HD-2D"},
+			{"Adds bloom, depth of field and color grading to 3D scenes.", "Aggiunge bagliore, profondità di campo e colore alle scene 3D."},
 			{"Frame rate", "Frequenza"},
 			{"Caps frames per second. Lower rates save battery.", "Limita i fotogrammi al secondo. Meno consuma meno batteria."},
 			{"30 FPS", "30 FPS"},

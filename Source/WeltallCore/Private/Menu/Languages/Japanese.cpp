@@ -90,6 +90,8 @@ namespace Weltall::MenuTexts
 			{"Battle flashes", "バトルの光"},
 			{"Reduced dims the bright flashes of attacks and Ethers. Off removes them.", "ひかえめは、攻撃やエーテルの強い光を弱くします。完全には消えません。"},
 			{"Reduced", "ひかえめ"},
+			{"HD-2D", "HD-2D"},
+			{"Adds bloom, depth of field and color grading to 3D scenes.", "3D場面に発光、ぼかし、色調補正を加える。"},
 			{"Frame rate", "フレームレート"},
 			{"Caps frames per second. Lower rates save battery.", "毎秒のコマ数の上限。低いほど電池が長持ち。"},
 			{"30 FPS", "30 FPS"},

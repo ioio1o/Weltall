@@ -102,6 +102,8 @@ namespace Weltall::MenuTexts
 			{"Reduced dims the bright flashes of attacks and Ethers. Off removes them.",
 				"\"Слабее\" приглушает яркие вспышки атак и Эфира. \"Выкл.\" убирает их."},
 			{"Reduced", "Слабее"},
+			{"HD-2D", "HD-2D"},
+			{"Adds bloom, depth of field and color grading to 3D scenes.", "Свечение, глубина резкости и цветокоррекция в 3D-сценах."},
 			{"Frame rate", "Частота кадров"},
 			{"Caps frames per second. Lower rates save battery.", "Ограничивает кадры в секунду. Меньше — экономит батарею."},
 			{"30 FPS", "30 FPS"},

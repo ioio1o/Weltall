@@ -2,6 +2,7 @@
 
 #include "BattlingTrailsMainPS.h"
 #include "FillMainPS.h"
+#include "Hd2dMainPS.h"
 #include "Kit/Gpu/FullscreenPipeline.h"
 #include "Kit/Gpu/GpuCommon.h"
 #include "Kit/Gpu/RenderPass.h"
@@ -20,6 +21,15 @@ namespace Weltall::Sdl
 			int32 AreaOrigin[2] = {};
 			int32 Factor = 1;
 			int32 Padding = 0;
+		};
+
+		/** Hd2d.hlsl's uniforms. */
+		struct FHd2dParameters
+		{
+			int32 AreaOrigin[2] = {};
+			int32 AreaSize[2] = {};
+			int32 Factor = 1;
+			int32 Padding[3] = {};
 		};
 
 		/** ScreenBlur.hlsl's uniforms. */
@@ -45,11 +55,12 @@ namespace Weltall::Sdl
 		std::unique_ptr<FPicturePasses> Passes(new FPicturePasses());
 		Passes->Common = &Common;
 		Passes->CopyPipeline = SdlKit::MakeFullscreenPipeline(Device, {SceneResolveMainPSSpirv, SceneResolveMainPSMsl, "MainPS"}, Bindings(1, 1), TargetFormat);
+		Passes->Hd2dPipeline = SdlKit::MakeFullscreenPipeline(Device, {Hd2dMainPSSpirv, Hd2dMainPSMsl, "MainPS"}, Bindings(1, 1), TargetFormat);
 		Passes->StretchPipeline = SdlKit::MakeFullscreenPipeline(Device, {PictureStretchMainPSSpirv, PictureStretchMainPSMsl, "MainPS"}, Bindings(1, 1), TargetFormat);
 		Passes->FillPipeline = SdlKit::MakeFullscreenPipeline(Device, {FillMainPSSpirv, FillMainPSMsl, "MainPS"}, Bindings(0, 1), TargetFormat);
 		Passes->BlurPipeline = SdlKit::MakeFullscreenPipeline(Device, {ScreenBlurMainPSSpirv, ScreenBlurMainPSMsl, "MainPS"}, Bindings(1, 1), TargetFormat);
 		Passes->DimPipeline = SdlKit::MakeFullscreenPipeline(Device, {BattlingTrailsMainPSSpirv, BattlingTrailsMainPSMsl, "MainPS"}, Bindings(1, 0), TargetFormat);
-		return Passes->CopyPipeline && Passes->StretchPipeline && Passes->FillPipeline && Passes->BlurPipeline && Passes->DimPipeline ? std::move(Passes) : nullptr;
+		return Passes->CopyPipeline && Passes->Hd2dPipeline && Passes->StretchPipeline && Passes->FillPipeline && Passes->BlurPipeline && Passes->DimPipeline ? std::move(Passes) : nullptr;
 	}
 
 	void FPicturePasses::Copy(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, const FDisplayRect& Area, int32 OriginX, int32 OriginY, int32 Factor) const
@@ -62,6 +73,20 @@ namespace Weltall::Sdl
 		const SDL_GPUTextureSamplerBinding Texture = Common->ReadNearest(Source);
 		SDL_BindGPUFragmentSamplers(Pass.Handle(), 0, &Texture, 1);
 		const FCopyParameters Parameters{{OriginX, OriginY}, Factor};
+		SDL_PushGPUFragmentUniformData(Pass.Commands(), 0, &Parameters, sizeof(Parameters));
+		SDL_DrawGPUPrimitives(Pass.Handle(), 3, 1, 0, 0);
+	}
+
+	void FPicturePasses::Hd2d(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, const FDisplayRect& Area, int32 Factor) const
+	{
+		if (Source == nullptr || !Pass.SetArea(ToSdl(Area)))
+		{
+			return;
+		}
+		SDL_BindGPUGraphicsPipeline(Pass.Handle(), Hd2dPipeline.Get());
+		const SDL_GPUTextureSamplerBinding Texture = Common->ReadNearest(Source);
+		SDL_BindGPUFragmentSamplers(Pass.Handle(), 0, &Texture, 1);
+		const FHd2dParameters Parameters{{Area.X, Area.Y}, {Area.Width, Area.Height}, Factor};
 		SDL_PushGPUFragmentUniformData(Pass.Commands(), 0, &Parameters, sizeof(Parameters));
 		SDL_DrawGPUPrimitives(Pass.Handle(), 3, 1, 0, 0);
 	}
