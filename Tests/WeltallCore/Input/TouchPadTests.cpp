@@ -37,7 +37,7 @@ namespace
 TEST_CASE("The touch pad lies on a phone's screen beside a 4:3 picture, its controls drawn apart", "[Input]")
 {
 	const FTouchPad Pad = FTouchPad::Standard(PhoneAspect);
-	REQUIRE(Pad.Controls().size() == 11);
+	REQUIRE(Pad.Controls().size() == 9);
 	const float Bar = (PhoneAspect - 4.0f / 3.0f) / 2.0f;
 	for (const FTouchControl& Control : Pad.Controls())
 	{
@@ -177,18 +177,18 @@ TEST_CASE("A tap shorter than the game's frame, or a slide through a button, is 
 TEST_CASE("A consumed touch button stays out of the game until the last finger leaves it", "[Input]")
 {
 	FTouchPad Pad = FTouchPad::Standard(PhoneAspect);
-	const auto& Trigger = ControlOf(Pad, ETouchControlKind::Button, EPadButton::R1);
+	const auto& Trigger = ControlOf(Pad, ETouchControlKind::Button, EPadButton::R2);
 	const auto& Other = ControlOf(Pad, ETouchControlKind::Button, EPadButton::Square);
 	Pad.Press(1, Trigger.X, Trigger.Y);
-	Pad.SuppressButtons(Bit(EPadButton::R1));
+	Pad.SuppressButtons(Bit(EPadButton::R2));
 	Pad.Press(2, Trigger.X, Trigger.Y);
 	Pad.Release(1);
-	CHECK(Pad.HeldButtons() == Bit(EPadButton::R1));
+	CHECK(Pad.HeldButtons() == Bit(EPadButton::R2));
 	CHECK(Pad.TakeButtons() == 0);
 	Pad.Move(2, Other.X, Other.Y);
 	CHECK(Pad.TakeButtons() == Bit(EPadButton::Square));
 	Pad.Press(1, Trigger.X, Trigger.Y);
-	CHECK(Pad.TakeButtons() == (Bit(EPadButton::Square) | Bit(EPadButton::R1)));
+	CHECK(Pad.TakeButtons() == (Bit(EPadButton::Square) | Bit(EPadButton::R2)));
 	Pad.Release(1);
 	Pad.ReleaseAll();
 	CHECK(Pad.TakeButtons() == 0);
@@ -301,4 +301,60 @@ TEST_CASE("A finger put down tells whether it landed on a control, which the dev
 	CHECK(Pad.Press(1, Stick.X, Stick.Y));
 	CHECK(Pad.Press(2, Cross.X, Cross.Y));
 	CHECK_FALSE(Pad.Press(3, PhoneAspect / 2.0f, 0.5f));
+}
+
+TEST_CASE("A finger swiping on the right half holds L1 leftward and R1 rightward, neither at rest or up and down", "[Input]")
+{
+	FTouchPad Pad = FTouchPad::Standard(PhoneAspect);
+	const float X = PhoneAspect * 0.7f;
+	const float Y = 0.45f;
+	const float Far = FTouchPad::SwipeReach * 1.1f;
+	CHECK_FALSE(Pad.Press(1, X, Y));
+	Pad.Move(1, X - FTouchPad::SwipeReach * 0.9f, Y);
+	CHECK(Pad.HeldButtons() == 0);
+	Pad.Move(1, X - Far, Y);
+	CHECK(Pad.HeldButtons() == Bit(EPadButton::L1));
+	Pad.Move(1, X, Y);
+	CHECK(Pad.HeldButtons() == 0);
+	Pad.Move(1, X + Far, Y);
+	CHECK(Pad.HeldButtons() == Bit(EPadButton::R1));
+	// The first take still carries the L1 swiped before it.
+	Pad.TakeButtons();
+	CHECK(Pad.Take(FControlBindings::Defaults()).Buttons == Bit(EPadButton::R1));
+	Pad.Move(1, X, Y - 0.4f);
+	CHECK(Pad.HeldButtons() == 0);
+	Pad.Move(1, X, Y + 0.4f);
+	CHECK(Pad.HeldButtons() == 0);
+	Pad.Move(1, X - Far, Y);
+	Pad.Release(1);
+	CHECK(Pad.HeldButtons() == 0);
+	Pad.TakeButtons();
+	CHECK(Pad.TakeButtons() == 0);
+}
+
+TEST_CASE("A swipe presses no button it crosses, and other fingers keep their own controls", "[Input]")
+{
+	FTouchPad Pad = FTouchPad::Standard(PhoneAspect);
+	const FTouchControl& Square = ControlOf(Pad, ETouchControlKind::Button, EPadButton::Square);
+	const FTouchControl& Cross = ControlOf(Pad, ETouchControlKind::DirectionPad);
+	Pad.Press(1, Square.X - 0.3f, Square.Y);
+	Pad.Move(1, Square.X, Square.Y);
+	CHECK(Pad.HeldButtons() == Bit(EPadButton::R1));
+	for (std::size_t Index = 0; Index < Pad.Controls().size(); ++Index)
+	{
+		CHECK(Pad.HeldOn(Index) == 0);
+	}
+	CHECK(Pad.Press(2, Square.X, Square.Y));
+	Pad.Press(3, Cross.X, Cross.Y - Cross.Radius * 0.5f);
+	CHECK(Pad.HeldButtons() == (Bit(EPadButton::R1) | Bit(EPadButton::Square) | Bit(EPadButton::Up)));
+	Pad.Release(1);
+	CHECK(Pad.HeldButtons() == (Bit(EPadButton::Square) | Bit(EPadButton::Up)));
+}
+
+TEST_CASE("Only the right half swipes: a finger dragged on nothing in the left half holds neither", "[Input]")
+{
+	FTouchPad Pad = FTouchPad::Standard(PhoneAspect);
+	Pad.Press(1, PhoneAspect * 0.3f, 0.45f);
+	Pad.Move(1, PhoneAspect * 0.3f + 0.2f, 0.45f);
+	CHECK(Pad.HeldButtons() == 0);
 }

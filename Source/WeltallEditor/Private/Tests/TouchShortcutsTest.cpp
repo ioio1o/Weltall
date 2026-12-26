@@ -22,6 +22,14 @@ bool FTouchShortcutsTest::RunTest(const FString&)
 	};
 	const auto Down = [&](uint64 Finger, EPadButton Button)
 	{
+		// L1 and R1 are swipes on the right half's empty space.
+		if (Button == EPadButton::L1 || Button == EPadButton::R1)
+		{
+			const float Across = Button == EPadButton::L1 ? -0.1f : 0.1f;
+			Change([&] { Pad.Press(Finger, 1.6f, 0.45f); });
+			Change([&] { Pad.Move(Finger, 1.6f + Across, 0.45f); });
+			return;
+		}
 		for (const FTouchControl& Control : Pad.Controls())
 		{
 			if (Control.Kind == ETouchControlKind::Button && Control.Button == Button)

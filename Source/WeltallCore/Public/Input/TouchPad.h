@@ -34,13 +34,14 @@ namespace Weltall
 
 	/**
 	 * A PlayStation controller drawn on a touch screen, the way games on phones show one: the directions' cross at the
-	 * left, the four face buttons at the right, the shoulder buttons above them, Select and Start between, in the bars a
+	 * left, the four face buttons at the right, the second shoulder buttons above them, Select and Start between, in the bars a
 	 * 4:3 picture leaves at a phone's sides. Each finger holds what lies under it: a finger that lands on the cross keeps
 	 * steering it wherever it goes, by its direction from the cross's centre; any other finger holds the button it is on,
 	 * and sliding it from button to button presses each in turn, as the face buttons' sequences of the battles need. Its
 	 * buttons are a DualShock's, which press the game's through the player's bindings as a gamepad's do. In the stick's
 	 * layout the cross's finger is a DualShock's left stick in analog mode instead: pushed as far as it is from the
-	 * stick's centre (its rim a full push), holding the directions the stick's bindings take from it.
+	 * stick's centre (its rim a full push), holding the directions the stick's bindings take from it. L1 and R1 are not drawn: a
+	 * finger landing on nothing in the display's right half holds L1 while dragged left of where it landed, R1 while dragged right.
 	 */
 	class FTouchPad
 	{
@@ -49,6 +50,8 @@ namespace Weltall
 		static constexpr float ButtonReach = 1.25f;
 		/** A finger this near the cross's or the stick's centre, in its radii, holds no direction. */
 		static constexpr float DirectionDeadZone = 0.2f;
+		/** How far across, in display heights, a swiping finger drags before it holds L1 or R1: a shoulder button's touch radius. */
+		static constexpr float SwipeReach = 0.065f * ButtonReach;
 
 		/** The controls laid out for a display of width over height Aspect, the party moved by Movement. */
 		WELTALLCORE_API static FTouchPad Standard(float Aspect, ETouchMovement Movement = ETouchMovement::Cross);
@@ -100,6 +103,10 @@ namespace Weltall
 			float Y = 0.0f;
 			/** It landed on the cross, which it steers until it lifts. */
 			bool bSteers = false;
+			/** It landed on nothing in the right half, and swipes for L1 or R1 until it lifts. */
+			bool bSwipes = false;
+			/** Where it landed, across. */
+			float OriginX = 0.0f;
 		};
 
 		uint16 ButtonsOf(const FFinger& Finger) const;

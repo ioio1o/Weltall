@@ -61,3 +61,18 @@ TEST_CASE("The touch pad's stick shows where it is pushed, no further than its r
 	CHECK(static_cast<float>(Area.X + Area.Width) >= Pushed.X + Pushed.Radius * (1.0f + FTouchControlsDraw::KnobRadius));
 	CHECK(TouchControlArea({100.0f, 50.0f, 10.0f, 3, 0, 0.0f, 0.0f}) == FDisplayRect{88, 38, 24, 24});
 }
+
+TEST_CASE("L1 and R1 are never drawn, a swiping finger leaving every other control as it was", "[Presentation]")
+{
+	FTouchPad Pad = FTouchPad::Standard(2.0f);
+	Pad.Press(1, 1.2f, 0.45f);
+	Pad.Move(1, 1.4f, 0.45f);
+	const FTouchControlsDraw Draw = DrawTouchPad(Pad, Height, 10);
+	CHECK(Draw.Controls.size() == 9);
+	for (const FTouchControlsDraw::FControl& Control : Draw.Controls)
+	{
+		CHECK(Control.Kind != 5);
+		CHECK(Control.Kind != 7);
+		CHECK(Control.Held == 0);
+	}
+}

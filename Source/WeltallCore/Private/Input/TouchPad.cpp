@@ -16,10 +16,9 @@ namespace Weltall
 		constexpr float CrossRadius = 0.17f;
 		constexpr float FaceSpacing = 0.12f;
 		constexpr float FaceRadius = 0.075f;
-		/** The shoulder buttons near the top corners, the second pair below the first; Select and Start beside them. */
+		/** L2 and R2 near the top corners; Select and Start beside them. */
 		constexpr float ShoulderInset = 0.10f;
 		constexpr float UpperShoulderY = 0.09f;
-		constexpr float LowerShoulderY = 0.26f;
 		constexpr float ShoulderRadius = 0.065f;
 		constexpr float MiddleInset = 0.30f;
 		constexpr float MiddleRadius = 0.05f;
@@ -64,9 +63,7 @@ namespace Weltall
 			{ETouchControlKind::Button, EPadButton::Cross, Right, ClusterY + FaceSpacing, FaceRadius},
 			{ETouchControlKind::Button, EPadButton::Square, Right - FaceSpacing, ClusterY, FaceRadius},
 			{ETouchControlKind::Button, EPadButton::L2, ShoulderInset, UpperShoulderY, ShoulderRadius},
-			{ETouchControlKind::Button, EPadButton::L1, ShoulderInset, LowerShoulderY, ShoulderRadius},
 			{ETouchControlKind::Button, EPadButton::R2, Aspect - ShoulderInset, UpperShoulderY, ShoulderRadius},
-			{ETouchControlKind::Button, EPadButton::R1, Aspect - ShoulderInset, LowerShoulderY, ShoulderRadius},
 			{ETouchControlKind::Button, EPadButton::Select, MiddleInset, UpperShoulderY, MiddleRadius},
 			{ETouchControlKind::Button, EPadButton::Start, Aspect - MiddleInset, UpperShoulderY, MiddleRadius},
 		};
@@ -88,8 +85,11 @@ namespace Weltall
 		Release(Finger);
 		FFinger Pressed{Finger, X, Y, false};
 		Pressed.bSteers = !ControlList.empty() && Distance(X, Y, Mover()) <= Mover().Radius * ButtonReach;
+		const bool bOnControl = Pressed.bSteers || ButtonsOf(Pressed) != 0;
+		Pressed.bSwipes = !bOnControl && !ControlList.empty() && X >= LaidOutAspect * 0.5f;
+		Pressed.OriginX = X;
 		Fingers.push_back(Pressed);
-		return Pressed.bSteers || ButtonsOf(Pressed) != 0;
+		return bOnControl;
 	}
 
 	void FTouchPad::Move(uint64 Finger, float X, float Y)
@@ -134,6 +134,15 @@ namespace Weltall
 			Buttons |= Dy > Share ? FPadState::Bit(EPadButton::Down) : 0;
 			Buttons |= Dy < -Share ? FPadState::Bit(EPadButton::Up) : 0;
 			return Buttons;
+		}
+		if (Finger.bSwipes)
+		{
+			const float Across = Finger.X - Finger.OriginX;
+			if (std::abs(Across) < SwipeReach)
+			{
+				return 0;
+			}
+			return FPadState::Bit(Across < 0.0f ? EPadButton::L1 : EPadButton::R1);
 		}
 		// The nearest button within reach, by its distance in the button's own radii.
 		const FTouchControl* Nearest = nullptr;

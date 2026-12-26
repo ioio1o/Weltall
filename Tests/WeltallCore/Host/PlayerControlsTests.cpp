@@ -36,6 +36,14 @@ namespace
 	/** Puts a finger on the touch pad's button, at the cross's or the stick's rim for a direction; what FingerDown answers. */
 	bool Touch(FPlayerControls& Controls, uint64 Finger, EPadButton Button)
 	{
+		// L1 and R1 are swipes on the right half's empty space.
+		if (Button == EPadButton::L1 || Button == EPadButton::R1)
+		{
+			const float Across = Button == EPadButton::L1 ? -0.1f : 0.1f;
+			const bool bOnControl = Controls.FingerDown(Finger, 0.72f, 0.45f);
+			Controls.FingerMoved(Finger, 0.72f + Across / PhoneAspect, 0.45f);
+			return bOnControl;
+		}
 		const FTouchPad Pad = FTouchPad::Standard(PhoneAspect);
 		for (const FTouchControl& Control : Pad.Controls())
 		{
