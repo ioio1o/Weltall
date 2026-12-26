@@ -170,6 +170,8 @@ namespace Weltall::Sdl
 		SdlKit::FKeptTexture BeforeWave;
 		/** Depth's, where the scene is sorted by it. */
 		SDL_GPUTexture* DepthTarget = nullptr;
+		/** Whether DepthTarget is kept after the scene is drawn, for the HD-2D look to read. */
+		bool bDepthRead = false;
 	};
 
 	SDL_GPUSampleCount FSceneRenderer::MultisampledCount(SDL_GPUDevice* Device, SDL_GPUTextureFormat TargetFormat)
@@ -221,8 +223,10 @@ namespace Weltall::Sdl
 		Ready.bReady = false;
 		Ready.Wave.reset();
 		Ready.DepthTarget = nullptr;
+		Ready.bDepthRead = false;
 		const FFieldSceneDraw& Draw = *Scene.Draw;
-		Ready.bMultisampled = !Scene.bOver && Draw.AntiAliasing == EFieldAntiAliasing::Msaa && Multisampled != SDL_GPU_SAMPLECOUNT_1;
+		// Samples cannot be read back as one depth, so the HD-2D look takes the place of multisampling where it reads depth.
+		Ready.bMultisampled = !Scene.bOver && !(bHd2d && Draw.bDepthBuffer) && Draw.AntiAliasing == EFieldAntiAliasing::Msaa && Multisampled != SDL_GPU_SAMPLECOUNT_1;
 		Ready.Factor = !Scene.bOver && Draw.AntiAliasing == EFieldAntiAliasing::Supersampling ? ScenePasses::SupersamplingFactor : 1;
 		Ready.Width = Area.Width * Ready.Factor;
 		Ready.Height = Area.Height * Ready.Factor;
@@ -261,7 +265,12 @@ namespace Weltall::Sdl
 		}
 		if (Draw.bDepthBuffer)
 		{
-			Ready.DepthTarget = Fit(Ready.Depth, DepthFormat, Ready.bMultisampled ? Multisampled : SDL_GPU_SAMPLECOUNT_1, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET);
+			constexpr SDL_GPUTextureUsageFlags ReadUsage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+			const bool bReadable = !Ready.bMultisampled && SDL_GPUTextureSupportsFormat(Device, DepthFormat, SDL_GPU_TEXTURETYPE_2D, ReadUsage);
+			Ready.DepthTarget = Fit(Ready.Depth, DepthFormat, Ready.bMultisampled ? Multisampled : SDL_GPU_SAMPLECOUNT_1,
+				bReadable ? ReadUsage : SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET);
+			// A wave's second pass clears the depth of what was drawn before it.
+			Ready.bDepthRead = bHd2d && bReadable && !Draw.bWave && Ready.DepthTarget != nullptr;
 		}
 		if (Draw.bWave)
 		{
@@ -308,7 +317,7 @@ namespace Weltall::Sdl
 		// The depth is reversed: the farthest is 0.
 		Depth.clear_depth = 0.0f;
 		Depth.load_op = SDL_GPU_LOADOP_CLEAR;
-		Depth.store_op = SDL_GPU_STOREOP_DONT_CARE;
+		Depth.store_op = Ready.bDepthRead ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
 		Depth.stencil_load_op = SDL_GPU_LOADOP_CLEAR;
 		Depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
 		const auto Runs = [&](const SDL_GPUColorTargetInfo& Color, int32 First, int32 End)
@@ -346,7 +355,7 @@ namespace Weltall::Sdl
 		}
 		if (bHd2d)
 		{
-			Passes->Hd2d(Pass, Ready.Picture.Texture.Get(), Ready.Area, Ready.Factor);
+			Passes->Hd2d(Pass, Ready.Picture.Texture.Get(), Ready.bDepthRead ? Ready.DepthTarget : nullptr, Ready.Area, Ready.Factor);
 			return;
 		}
 		Passes->Copy(Pass, Ready.Picture.Texture.Get(), Ready.Area, Ready.Area.X, Ready.Area.Y, Ready.Factor);

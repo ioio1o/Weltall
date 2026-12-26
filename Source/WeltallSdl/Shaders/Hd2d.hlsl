@@ -1,10 +1,15 @@
-// The HD-2D look over a drawn scene as it is brought into the output, in one pass: a tilt-shift depth of field (sharp across
-// the middle, soft towards the top and bottom), bloom from the bright pixels around, a grade and a vignette.
+// The HD-2D look over a drawn scene as it is brought into the output, in one pass: depth of field, shading in creases and
+// where things meet, haze in the distance, bloom from the bright pixels around, a grade and a vignette. Without the scene's
+// depth the depth of field goes by the height on screen (sharp across the middle), and there is no shading or haze.
+//
+// The depth is the scene's: the near plane over the view depth, 0 where nothing is. It is linear across a flat surface on
+// screen, so a pixel farther than the mean of two opposite neighbours lies in a crease.
 
 #include "SdlBindings.hlsli"
 #include "SceneResolveRules.ush"
 
 SDL_PIXEL_TEXTURE(float4, Scene, 0);
+SDL_PIXEL_TEXTURE(float4, SceneDepth, 1);
 
 cbuffer FHd2dParameters : register(b0, space3)
 {
@@ -12,6 +17,7 @@ cbuffer FHd2dParameters : register(b0, space3)
 	int2 AreaOrigin;
 	int2 AreaSize;
 	int Factor;
+	int HasDepth;
 };
 
 static const int TapCount = 8;
@@ -25,6 +31,30 @@ float3 SceneAt(float2 At)
 	return Scene.Load(int3(clamp(int2(At), int2(0, 0), Last), 0)).rgb;
 }
 
+float DepthAt(float2 At)
+{
+	const int2 Last = AreaSize * Factor - int2(1, 1);
+	return SceneDepth.Load(int3(clamp(int2(At), int2(0, 0), Last), 0)).r;
+}
+
+// The depth in focus: that of what stands around the middle of the picture, where the camera keeps the player.
+float FocusDepth()
+{
+	const float2 Size = float2(AreaSize * Factor);
+	float Sum = 0.0;
+	float Count = 0.0;
+	[unroll] for (int Y = -1; Y <= 1; ++Y)
+	{
+		[unroll] for (int X = -1; X <= 1; ++X)
+		{
+			const float Depth = DepthAt(Size * (float2(0.5, 0.55) + float2(float(X), float(Y)) * 0.07));
+			Sum += Depth;
+			Count += Depth > 0.0 ? 1.0 : 0.0;
+		}
+	}
+	return Count > 0.0 ? Sum / Count : 0.0;
+}
+
 float4 MainPS(float4 Position : SV_Position) : SV_Target0
 {
 	const int2 Local = int2(Position.xy) - AreaOrigin;
@@ -34,7 +64,9 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 	const float Unit = float(AreaSize.y * Factor) / 270.0;
 	float3 Color = AverageScenePixels(Scene, Local * Factor, Factor);
 
-	const float Soft = smoothstep(0.18, 0.48, abs(Uv.y - 0.55));
+	const float Focus = HasDepth != 0 ? FocusDepth() : 0.0;
+	const float Depth = HasDepth != 0 ? DepthAt(Center) : 0.0;
+	const float Soft = Focus > 0.0 ? smoothstep(0.08, 0.45, abs(1.0 - Depth / Focus)) : smoothstep(0.18, 0.48, abs(Uv.y - 0.55));
 	if (Soft > 0.0)
 	{
 		const float Radius = Soft * Unit * 1.8;
@@ -45,6 +77,22 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 			Sum += SceneAt(Center + Taps[(Index + 1) % TapCount] * (Radius * 0.5));
 		}
 		Color = Sum / float(1 + 2 * TapCount);
+	}
+
+	if (Focus > 0.0 && Depth > 0.0)
+	{
+		// Creases and contacts: small differences only, so that no halo rings what stands apart.
+		float Occlusion = 0.0;
+		[unroll] for (int Index = 0; Index < TapCount / 2; ++Index)
+		{
+			const float2 Offset = Taps[Index] * (Unit * 2.5);
+			const float Crease = ((DepthAt(Center + Offset) + DepthAt(Center - Offset)) * 0.5 - Depth) / Depth;
+			Occlusion += smoothstep(0.002, 0.02, Crease) * (1.0 - smoothstep(0.05, 0.1, Crease));
+		}
+		Color *= 1.0 - 0.6 * (1.0 - Soft) * saturate(Occlusion / 2.0);
+
+		const float Haze = smoothstep(0.12, 0.65, 1.0 - Depth / Focus);
+		Color = lerp(Color, float3(0.10, 0.12, 0.17), 0.35 * Haze);
 	}
 
 	float3 Glow = float3(0.0, 0.0, 0.0);
