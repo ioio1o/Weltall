@@ -2,6 +2,7 @@
 
 #include "Display/DisplayFrame.h"
 #include "Kit/Gpu/GpuResource.h"
+#include "Rendering/PicturePasses.h"
 #include "Scene/ScenePasses.h"
 
 #include <cstddef>
@@ -42,11 +43,10 @@ namespace Weltall::Sdl
 		void BeginFrame() { ReadyCount = 0; }
 
 		/** Whether scenes brought from their pictures get the HD-2D look. */
-		void SetHd2d(bool bOn, float Shading, float Light)
+		void SetHd2d(bool bOn, const FHd2dStrengths& Strengths)
 		{
 			bHd2d = bOn;
-			Hd2dShading = Shading;
-			Hd2dLight = Light;
+			Hd2dStrengths = Strengths;
 		}
 
 		/** Makes Scene ready to be drawn over Area of a target; its pictures' triangles go with those of the frame. Until the next BeginFrame. */
@@ -80,7 +80,6 @@ namespace Weltall::Sdl
 		std::vector<std::unique_ptr<FReadyScene>> ReadyScenes;
 		std::size_t ReadyCount = 0;
 		bool bHd2d = false;
-		float Hd2dShading = 0.0f;
-		float Hd2dLight = 0.0f;
+		FHd2dStrengths Hd2dStrengths;
 	};
 }

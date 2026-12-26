@@ -86,10 +86,10 @@ namespace Weltall::Sdl
 	void FFrameRenderer::Render(SDL_GPUCommandBuffer* Commands, SDL_GPUTexture* Target, int32 Width, int32 Height, const FDisplayOptions& Options,
 		const FDisplayFrame& Frame, const FTouchControlsDraw& Touch)
 	{
-		// The strengths of Off, Soft and Strong.
-		constexpr float Shading[] = {0.0f, 0.3f, 0.6f};
-		constexpr float Light[] = {0.0f, 1.25f, 2.5f};
-		Scenes->SetHd2d(Options.bHd2d, Shading[static_cast<int32>(Options.ContactShading)], Light[static_cast<int32>(Options.LightSpill)]);
+		// Off, Soft and Strong are none, half and all of each effect.
+		const auto Of = [](EEffectLevel Level) { return 0.5f * static_cast<float>(Level); };
+		Scenes->SetHd2d(Options.bHd2d, {Of(Options.DepthOfField), Of(Options.ContactShading), Of(Options.LightSpill), Of(Options.Haze), Of(Options.Bloom),
+			Of(Options.ColorGrade), Of(Options.Vignette), Of(Options.SunShafts)});
 		Show(Commands, Target, Width, Height, Options, Frame, Touch.IsShown());
 		if (Touch.IsShown())
 		{

@@ -1047,20 +1047,15 @@ TEST_CASE("HD-2D is offered where the frontend draws it, off until chosen, and k
 	FSettingsContext Context = WideDisplay;
 	const int32 Rows = FSettingsPages::RowCount(ESettingsPage::Display, Context);
 	Context.Display.bHasHd2d = true;
-	REQUIRE(FSettingsPages::RowCount(ESettingsPage::Display, Context) == Rows + 3);
-	int32 Row = 0;
-	while (Row < Rows && FSettingsPages::Row(ESettingsPage::Display, Row, Settings, false, Context).Label != Text::Display::Hd2d.Label)
-	{
-		++Row;
-	}
-	REQUIRE(Row < Rows);
+	CHECK(FSettingsPages::RowCount(ESettingsPage::Display, Context) == Rows);
+	REQUIRE(FSettingsPages::RowCount(ESettingsPage::Hd2d, Context) == 9);
+	CHECK(FSettingsPages::Row(ESettingsPage::Hd2d, 0, Settings, false, Context).Label == Text::Display::Hd2d.Label);
 	CHECK_FALSE(Settings.Display.bHd2d);
-	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, Row, 1, Settings, bCustom, Context));
-	CHECK(Settings.Display.bHd2d);
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Hd2d, 0, 1, Settings, bCustom, Context));
 	CHECK(ReadPlayerSettings(WritePlayerSettings(Settings)).Display.bHd2d);
-	CHECK(Settings.Display.ContactShading == EEffectLevel::Soft);
-	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, Row + 1, -1, Settings, bCustom, Context));
-	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, Row + 2, 1, Settings, bCustom, Context));
-	CHECK(ReadPlayerSettings(WritePlayerSettings(Settings)).Display.ContactShading == EEffectLevel::Off);
-	CHECK(ReadPlayerSettings(WritePlayerSettings(Settings)).Display.LightSpill == EEffectLevel::Strong);
+	for (int32 Row = 1; Row < 9; ++Row)
+	{
+		REQUIRE(FSettingsPages::Step(ESettingsPage::Hd2d, Row, 1, Settings, bCustom, Context));
+	}
+	CHECK(ReadPlayerSettings(WritePlayerSettings(Settings)).Display == Settings.Display);
 }

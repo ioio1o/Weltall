@@ -172,6 +172,9 @@ namespace Weltall::Sdl
 		SDL_GPUTexture* DepthTarget = nullptr;
 		/** Whether DepthTarget is kept after the scene is drawn, for the HD-2D look to read. */
 		bool bDepthRead = false;
+		/** The HD-2D light spill of the picture, an eighth its size on screen; null when there is none. */
+		SDL_GPUTexture* GlowTarget = nullptr;
+		SdlKit::FKeptTexture Glow;
 	};
 
 	SDL_GPUSampleCount FSceneRenderer::MultisampledCount(SDL_GPUDevice* Device, SDL_GPUTextureFormat TargetFormat)
@@ -224,6 +227,7 @@ namespace Weltall::Sdl
 		Ready.Wave.reset();
 		Ready.DepthTarget = nullptr;
 		Ready.bDepthRead = false;
+		Ready.GlowTarget = nullptr;
 		const FFieldSceneDraw& Draw = *Scene.Draw;
 		// Samples cannot be read back as one depth, so the HD-2D look takes the place of multisampling where it reads depth.
 		Ready.bMultisampled = !Scene.bOver && !(bHd2d && Draw.bDepthBuffer) && Draw.AntiAliasing == EFieldAntiAliasing::Msaa && Multisampled != SDL_GPU_SAMPLECOUNT_1;
@@ -271,6 +275,10 @@ namespace Weltall::Sdl
 				bReadable ? ReadUsage : SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET);
 			// A wave's second pass clears the depth of what was drawn before it.
 			Ready.bDepthRead = bHd2d && bReadable && !Draw.bWave && Ready.DepthTarget != nullptr;
+		}
+		if (bHd2d && Hd2dStrengths.Light > 0.0f)
+		{
+			Ready.GlowTarget = Ready.Glow.Fit(Device, Format, std::max(1, Area.Width / 8), std::max(1, Area.Height / 8), SDL_GPU_SAMPLECOUNT_1, PictureUsage);
 		}
 		if (Draw.bWave)
 		{
@@ -330,16 +338,27 @@ namespace Weltall::Sdl
 		if (!Ready.Wave)
 		{
 			Runs(ColorInto(Picture, &Draw.Background, false), 0, RunCount);
-			return;
 		}
-		// The scene drawn so far, then drawn again through the wave's grid (and as it is beside it), then the nearer entries over it.
-		Runs(ColorInto(Ready.BeforeWave.Texture.Get(), &Draw.Background, false), 0, Draw.WaveRuns);
+		else
 		{
-			const FFloat3 Black;
-			const SdlKit::FRenderPass Pass(Commands, ColorInto(Picture, &Black, true), Ready.Width, Ready.Height);
-			Pictures->Draw(Pass, *Ready.Wave, Ready.bMultisampled);
+			// The scene drawn so far, then drawn again through the wave's grid (and as it is beside it), then the nearer entries over it.
+			Runs(ColorInto(Ready.BeforeWave.Texture.Get(), &Draw.Background, false), 0, Draw.WaveRuns);
+			{
+				const FFloat3 Black;
+				const SdlKit::FRenderPass Pass(Commands, ColorInto(Picture, &Black, true), Ready.Width, Ready.Height);
+				Pictures->Draw(Pass, *Ready.Wave, Ready.bMultisampled);
+			}
+			Runs(ColorInto(Picture, nullptr, false), Draw.WaveRuns, RunCount);
 		}
-		Runs(ColorInto(Picture, nullptr, false), Draw.WaveRuns, RunCount);
+		if (Ready.GlowTarget != nullptr)
+		{
+			SDL_GPUColorTargetInfo Color{};
+			Color.texture = Ready.GlowTarget;
+			Color.load_op = SDL_GPU_LOADOP_DONT_CARE;
+			Color.store_op = SDL_GPU_STOREOP_STORE;
+			const SdlKit::FRenderPass Pass(Commands, Color, std::max(1, Ready.Area.Width / 8), std::max(1, Ready.Area.Height / 8));
+			Passes->Hd2dGlow(Pass, Picture, Ready.Width, Ready.Height);
+		}
 	}
 
 	void FSceneRenderer::Draw(const SdlKit::FRenderPass& Pass, const FReadyScene& Ready)
@@ -355,7 +374,8 @@ namespace Weltall::Sdl
 		}
 		if (bHd2d)
 		{
-			Passes->Hd2d(Pass, Ready.Picture.Texture.Get(), Ready.bDepthRead ? Ready.DepthTarget : nullptr, Ready.Area, Ready.Factor, Hd2dShading, Hd2dLight);
+			Passes->Hd2d(Pass, Ready.Picture.Texture.Get(), Ready.bDepthRead ? Ready.DepthTarget : nullptr, Ready.GlowTarget, Ready.Area, Ready.Factor,
+				Hd2dStrengths);
 			return;
 		}
 		Passes->Copy(Pass, Ready.Picture.Texture.Get(), Ready.Area, Ready.Area.X, Ready.Area.Y, Ready.Factor);

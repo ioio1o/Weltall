@@ -31,6 +31,8 @@ namespace Weltall
 		PerfectWorks,
 		/** The Italian translation's choices, opened from Modding's row of it where the game found its patch. */
 		Italian,
+		/** The HD-2D effects, turned to after Fixes where the frontend draws them. */
+		Hd2d,
 	};
 
 	/** How many pages L1 and R1 turn through, from Display. */

@@ -260,6 +260,8 @@ namespace Weltall
 		bool OnSavesPages() const;
 		/** The Modding page, the last L1 and R1 turn to, whether or not it has opened the Assets page. */
 		bool OnModdingTurned() const;
+		/** How many settings pages are turned through before Controls: HD-2D's among them where it is drawn. */
+		int32 TurnedSettings() const;
 		/**
 		 * The rows the screen adds under the Modding page's own: the mods' heading, the Assets page's row (External
 		 * assets itself where the device's files go through its picker) and each mod's, those the menu has; the second

@@ -45,6 +45,7 @@ namespace Weltall::OptionsText
 	{
 		inline constexpr FWords Options = "Options";
 		inline constexpr FWords Display = "Display";
+		inline constexpr FWords Hd2d = "HD-2D";
 		inline constexpr FWords Sound = "Sound & Language";
 		inline constexpr FWords Camera = "Camera";
 		inline constexpr FWords Fixes = "Fixes";
@@ -103,8 +104,14 @@ namespace Weltall::OptionsText
 		inline constexpr FRow BattleFlashes{"Battle flashes", "Reduced dims the bright flashes of attacks and Ethers. Off removes them."};
 		inline constexpr std::array<FWords, 3> BattleFlashesValues{"Original", "Reduced", "Off"};
 		inline constexpr FRow Hd2d{"HD-2D", "Adds bloom, depth of field and color grading to 3D scenes."};
+		inline constexpr FRow DepthOfField{"Depth of field", "Blurs what is nearer or farther than the player."};
 		inline constexpr FRow ContactShading{"Contact shading", "HD-2D darkens corners and the spots where things meet."};
 		inline constexpr FRow LightSpill{"Light spill", "HD-2D lets fires and lamps light what's around them."};
+		inline constexpr FRow Haze{"Haze", "Fades what stands far behind the player."};
+		inline constexpr FRow Bloom{"Bloom", "A glow around bright things."};
+		inline constexpr FRow ColorGrade{"Color grading", "More contrast and color, cool shadows and warm lights."};
+		inline constexpr FRow Vignette{"Vignette", "Darkens the edges of the picture."};
+		inline constexpr FRow SunShafts{"Sun shafts", "Slanting beams of light over the top of the scenery."};
 		inline constexpr std::array<FWords, 3> EffectValues{"Off", "Soft", "Strong"};
 		inline constexpr FRow FrameRate{"Frame rate", "Caps frames per second. Lower rates save battery."};
 		inline constexpr std::array<FWords, 3> FrameRateValues{"30 FPS", "60 FPS", "Unlocked"};

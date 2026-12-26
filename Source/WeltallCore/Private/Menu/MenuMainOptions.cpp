@@ -192,17 +192,26 @@ namespace Weltall
 
 	ESettingsPage FMenuMain::SettingsPage() const
 	{
+		if (OptionsState.Context.Display.bHasHd2d && !OptionsState.Opened && OptionsState.Turned == TurnedSettingsPages)
+		{
+			return ESettingsPage::Hd2d;
+		}
 		return OptionsState.Opened.value_or(OnModdingTurned() ? ESettingsPage::Modding : static_cast<ESettingsPage>(OptionsState.Turned));
+	}
+
+	int32 FMenuMain::TurnedSettings() const
+	{
+		return TurnedSettingsPages + (OptionsState.Context.Display.bHasHd2d ? 1 : 0);
 	}
 
 	bool FMenuMain::OnControlsPage() const
 	{
-		return OptionsState.ControlsPage && OptionsState.Turned == TurnedSettingsPages;
+		return OptionsState.ControlsPage && OptionsState.Turned == TurnedSettings();
 	}
 
 	bool FMenuMain::OnSavesPages() const
 	{
-		return OptionsState.SavePages && OptionsState.Turned == TurnedSettingsPages + (OptionsState.ControlsPage ? 1 : 0);
+		return OptionsState.SavePages && OptionsState.Turned == TurnedSettings() + (OptionsState.ControlsPage ? 1 : 0);
 	}
 
 	bool FMenuMain::OnAchievementsPages() const
@@ -213,7 +222,7 @@ namespace Weltall
 	int32 FMenuMain::TurnedPages() const
 	{
 		constexpr int32 ModdingPage = 1;
-		return TurnedSettingsPages + (OptionsState.ControlsPage ? 1 : 0) + (OptionsState.SavePages ? 1 : 0) + (OptionsState.AchievementsPage ? 1 : 0)
+		return TurnedSettings() + (OptionsState.ControlsPage ? 1 : 0) + (OptionsState.SavePages ? 1 : 0) + (OptionsState.AchievementsPage ? 1 : 0)
 			+ ModdingPage;
 	}
 

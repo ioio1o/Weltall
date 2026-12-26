@@ -160,7 +160,7 @@ namespace Weltall
 		namespace Display
 		{
 			enum : int32 { UpdateFirst, FullScreen, WindowSize, WindowMouse, Aspect, IntegerScaling, Sorting, SceneryFilter, SpriteFilter, MovieFilter, Crt, AntiAliasing, Culling, Pilots, Gears, ChapterCards, TextSpeed,
-				AutoAdvance, BattleTextBoxes, BattleSpeed, BattleFlashes, Hd2d, ContactShading, LightSpill, FrameCap, BackgroundPause, WeightUnit, Compass, CardAnimation, GraphicsApi, Updates, UpdatesAtStart, Count };
+				AutoAdvance, BattleTextBoxes, BattleSpeed, BattleFlashes, FrameCap, BackgroundPause, WeightUnit, Compass, CardAnimation, GraphicsApi, Updates, UpdatesAtStart, Count };
 
 			/**
 			 * The rows left out: the window's, the graphics API's and the updates' where the system offers nothing for them, the
@@ -185,10 +185,6 @@ namespace Weltall
 					return !Context.Updates || Context.bUpdateFirst;
 				case UpdatesAtStart:
 					return !Context.Updates.has_value();
-				case Hd2d:
-				case ContactShading:
-				case LightSpill:
-					return !Context.Display.bHasHd2d;
 				case FrameCap:
 					return !Context.Display.bHasFrameCap;
 				default:
@@ -300,6 +296,27 @@ namespace Weltall
 		}
 	}
 
+	namespace
+	{
+		/** The HD-2D page's effects, in its rows' order after the row that turns HD-2D on. */
+		struct FHd2dEffect
+		{
+			const OptionsText::FRow& Words;
+			EEffectLevel FDisplayOptions::* Level;
+		};
+
+		const std::array<FHd2dEffect, 8> Hd2dEffects{{
+			{OptionsText::Display::DepthOfField, &FDisplayOptions::DepthOfField},
+			{OptionsText::Display::ContactShading, &FDisplayOptions::ContactShading},
+			{OptionsText::Display::LightSpill, &FDisplayOptions::LightSpill},
+			{OptionsText::Display::Haze, &FDisplayOptions::Haze},
+			{OptionsText::Display::Bloom, &FDisplayOptions::Bloom},
+			{OptionsText::Display::ColorGrade, &FDisplayOptions::ColorGrade},
+			{OptionsText::Display::Vignette, &FDisplayOptions::Vignette},
+			{OptionsText::Display::SunShafts, &FDisplayOptions::SunShafts},
+		}};
+	}
+
 	std::string_view FSettingsPages::Title(ESettingsPage Page)
 	{
 		switch (Page)
@@ -322,6 +339,8 @@ namespace Weltall
 			return OptionsText::Titles::PerfectWorks;
 		case ESettingsPage::Italian:
 			return OptionsText::Titles::Italian;
+		case ESettingsPage::Hd2d:
+			return OptionsText::Titles::Hd2d;
 		}
 		return {};
 	}
@@ -348,6 +367,8 @@ namespace Weltall
 			return PerfectWorks::Count;
 		case ESettingsPage::Italian:
 			return Italian::Count;
+		case ESettingsPage::Hd2d:
+			return 1 + static_cast<int32>(Hd2dEffects.size());
 		}
 		return 0;
 	}
@@ -358,6 +379,15 @@ namespace Weltall
 		const FDisplayModes& Modes = Context.Display;
 		switch (Page)
 		{
+		case ESettingsPage::Hd2d:
+		{
+			if (Row == 0)
+			{
+				return Shown(Text::Display::Hd2d, OnOff(Settings.Display.bHd2d));
+			}
+			const FHd2dEffect& Effect = Hd2dEffects[static_cast<std::size_t>(Row - 1)];
+			return Shown(Effect.Words, ChoiceName(Settings.Display.*Effect.Level, Text::Display::EffectValues));
+		}
 		case ESettingsPage::Display:
 			switch (Display::RowIndex(Context, Row))
 			{
@@ -410,12 +440,6 @@ namespace Weltall
 				return Shown(Text::Display::WeightUnit, ChoiceName(Settings.WeightUnit, Text::Display::WeightUnitValues));
 			case Display::Compass:
 				return Shown(Text::Display::Compass, ChoiceName(Settings.Field.Compass, Text::Display::CompassValues));
-			case Display::Hd2d:
-				return Shown(Text::Display::Hd2d, OnOff(Settings.Display.bHd2d));
-			case Display::ContactShading:
-				return Shown(Text::Display::ContactShading, ChoiceName(Settings.Display.ContactShading, Text::Display::EffectValues));
-			case Display::LightSpill:
-				return Shown(Text::Display::LightSpill, ChoiceName(Settings.Display.LightSpill, Text::Display::EffectValues));
 			case Display::FrameCap:
 				return Shown(Text::Display::FrameRate, ChoiceName(Settings.Display.FrameCap, Text::Display::FrameRateValues));
 			case Display::GraphicsApi:
@@ -592,6 +616,14 @@ namespace Weltall
 		const FDisplayModes& Modes = Context.Display;
 		switch (Page)
 		{
+		case ESettingsPage::Hd2d:
+			if (Row == 0)
+			{
+				Settings.Display.bHd2d = !Settings.Display.bHd2d;
+				return true;
+			}
+			return StepChoice(Settings.Display.*Hd2dEffects[static_cast<std::size_t>(Row - 1)].Level, Direction,
+				static_cast<int32>(OptionsText::Display::EffectValues.size()));
 		case ESettingsPage::Display:
 			switch (Display::RowIndex(Context, Row))
 			{
@@ -666,13 +698,6 @@ namespace Weltall
 				return StepChoice(Settings.WeightUnit, Direction, static_cast<int32>(OptionsText::Display::WeightUnitValues.size()));
 			case Display::Compass:
 				return StepChoice(Settings.Field.Compass, Direction, static_cast<int32>(OptionsText::Display::CompassValues.size()));
-			case Display::Hd2d:
-				Settings.Display.bHd2d = !Settings.Display.bHd2d;
-				return true;
-			case Display::ContactShading:
-				return StepChoice(Settings.Display.ContactShading, Direction, static_cast<int32>(OptionsText::Display::EffectValues.size()));
-			case Display::LightSpill:
-				return StepChoice(Settings.Display.LightSpill, Direction, static_cast<int32>(OptionsText::Display::EffectValues.size()));
 			case Display::FrameCap:
 				return StepChoice(Settings.Display.FrameCap, Direction, static_cast<int32>(OptionsText::Display::FrameRateValues.size()));
 			case Display::GraphicsApi:

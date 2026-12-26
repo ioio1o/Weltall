@@ -88,9 +88,15 @@ namespace Weltall
 		EFrameCap FrameCap = EFrameCap::Unlocked;
 		/** 3D scenes get bloom, depth of field and color grading; what is drawn over them stays as it is. */
 		bool bHd2d = false;
-		/** HD-2D's shading of creases and contacts, and the light bright warm things cast around them. */
+		/** How strongly each of HD-2D's effects shows. */
+		EEffectLevel DepthOfField = EEffectLevel::Strong;
 		EEffectLevel ContactShading = EEffectLevel::Soft;
 		EEffectLevel LightSpill = EEffectLevel::Soft;
+		EEffectLevel Haze = EEffectLevel::Strong;
+		EEffectLevel Bloom = EEffectLevel::Strong;
+		EEffectLevel ColorGrade = EEffectLevel::Strong;
+		EEffectLevel Vignette = EEffectLevel::Strong;
+		EEffectLevel SunShafts = EEffectLevel::Off;
 
 		bool operator==(const FDisplayOptions&) const = default;
 	};

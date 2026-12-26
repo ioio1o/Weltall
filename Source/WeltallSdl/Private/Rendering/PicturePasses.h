@@ -15,6 +15,19 @@ namespace SdlKit
 namespace Weltall::Sdl
 {
 
+	/** How much of each HD-2D effect shows, 0 none and 1 all of it; in Hd2d.hlsl's uniforms' order. */
+	struct FHd2dStrengths
+	{
+		float DepthOfField = 0.0f;
+		float Shading = 0.0f;
+		float Light = 0.0f;
+		float Haze = 0.0f;
+		float Bloom = 0.0f;
+		float Grade = 0.0f;
+		float Vignette = 0.0f;
+		float Shafts = 0.0f;
+	};
+
 	/** What is drawn over a rectangle of a target of one format, pixel by pixel: pictures already drawn, and colours. */
 	class FPicturePasses
 	{
@@ -25,8 +38,12 @@ namespace Weltall::Sdl
 		/** Source, whose first pixel lies at (OriginX, OriginY) of the target, each pixel the mean of Factor x Factor of its own. */
 		void Copy(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, const FDisplayRect& Area, int32 OriginX, int32 OriginY, int32 Factor = 1) const;
 
-		/** Copy, with the HD-2D look (Hd2d.hlsl). Depth is Source's, or null where it cannot be read. */
-		void Hd2d(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, SDL_GPUTexture* Depth, const FDisplayRect& Area, int32 Factor, float Shading, float Light) const;
+		/** Copy, with the HD-2D look (Hd2d.hlsl). Depth is Source's, or null where it cannot be read; Glow, what Hd2dGlow made of Source, or null. */
+		void Hd2d(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, SDL_GPUTexture* Depth, SDL_GPUTexture* Glow, const FDisplayRect& Area, int32 Factor,
+			const FHd2dStrengths& Strengths) const;
+
+		/** The light the bright warm parts of Source (Width x Height) cast around them, over the whole of a small target (Hd2dGlow.hlsl). */
+		void Hd2dGlow(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, int32 Width, int32 Height) const;
 
 		/** The whole of Source stretched over Area, each pixel the nearest of its own (PictureStretch.hlsl). */
 		void Stretch(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, const FDisplayRect& Area) const;
@@ -45,6 +62,7 @@ namespace Weltall::Sdl
 		const SdlKit::FGpuCommon* Common = nullptr;
 		SdlKit::FGpuPipeline CopyPipeline;
 		SdlKit::FGpuPipeline Hd2dPipeline;
+		SdlKit::FGpuPipeline GlowPipeline;
 		SdlKit::FGpuPipeline StretchPipeline;
 		SdlKit::FGpuPipeline FillPipeline;
 		SdlKit::FGpuPipeline BlurPipeline;
