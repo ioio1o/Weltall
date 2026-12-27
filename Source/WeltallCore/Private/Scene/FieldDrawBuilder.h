@@ -168,6 +168,14 @@ namespace Weltall
 		FFieldSceneDraw& Draw);
 
 	/**
+	 * Lists what casts the sun's shadows, once the drawing order is made: the scenery that stands (ground lies flat and
+	 * only receives, so that uneven land does not shade itself), and each standing character stood upright facing the
+	 * sun, from the quads at FirstCorner and FirstPolygon, so that its shadow does not turn with the camera.
+	 */
+	void AddFieldShadowCasters(const FFieldFrame& Latest, const FFieldSceneMesh& Mesh, std::size_t FirstCorner,
+		std::size_t FirstPolygon, FFieldSceneDraw& Draw);
+
+	/**
 	 * The panorama's packets as dynamic corners far behind everything the field draws, where they cover
 	 * the screen as the packets say: across the original's screen and on past it for wider views, turned
 	 * and moved Alpha of the way from the tick before's place.

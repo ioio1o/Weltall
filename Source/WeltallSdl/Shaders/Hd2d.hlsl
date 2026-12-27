@@ -13,6 +13,8 @@ SDL_PIXEL_TEXTURE(float4, SceneDepth, 1);
 SDL_PIXEL_TEXTURE(float4, GlowMap, 2);
 // The scene's depth as the sun's camera sees it.
 SDL_PIXEL_TEXTURE(float4, ShadowMap, 3);
+// The characters alone, at their true depths.
+SDL_PIXEL_TEXTURE(float4, SpriteDepth, 4);
 
 cbuffer FHd2dParameters : register(b0, space3)
 {
@@ -36,7 +38,8 @@ cbuffer FHd2dParameters : register(b0, space3)
 	float2 ProjectionScale;
 	float LightScale;
 	float Bias;
-	float4 Sun;
+	float3 Sun;
+	float HasSprites;
 	float4 LightRows[3];
 };
 
@@ -95,7 +98,7 @@ float3 Tangent(float2 Center, float2 Step, float3 Here)
 	return abs(Forward.z) < abs(Back.z) ? Forward : Back;
 }
 
-// The share of the sun hidden from a point, smoothed over the map's neighbouring texels.
+// The share of the sun hidden from a point, blended between the map's texels so that edges are smooth.
 float ShadowAt(float3 Point)
 {
 	const float4 P = float4(Point, 1.0);
@@ -105,17 +108,40 @@ float ShadowAt(float3 Point)
 	{
 		return 0.0;
 	}
+	const float2 Texel = Uv * 2048.0 - 0.5;
+	const int2 Base = int2(floor(Texel));
+	const float2 Part = Texel - floor(Texel);
+	const float Near = 1.0 / max(Light.z - Bias, 1.0);
 	float Hidden = 0.0;
-	[unroll] for (int Y = -2; Y <= 2; ++Y)
+	[unroll] for (int Y = -1; Y <= 2; ++Y)
 	{
-		[unroll] for (int X = -2; X <= 2; ++X)
+		const float Down = Y == -1 ? 1.0 - Part.y : Y == 2 ? Part.y : 1.0;
+		[unroll] for (int X = -1; X <= 2; ++X)
 		{
-			const int2 At = clamp(int2(Uv * 2048.0 + float2(float(X), float(Y)) * 1.5), int2(0, 0), int2(2047, 2047));
-			const float Caster = ShadowMap.Load(int3(At, 0)).r;
-			Hidden += Caster > 1.0 / max(Light.z - Bias, 1.0) ? 1.0 : 0.0;
+			const float Across = X == -1 ? 1.0 - Part.x : X == 2 ? Part.x : 1.0;
+			const int2 At = clamp(Base + int2(X, Y), int2(0, 0), int2(2047, 2047));
+			Hidden += ShadowMap.Load(int3(At, 0)).r > Near ? Across * Down : 0.0;
 		}
 	}
-	return Hidden / 25.0;
+	return Hidden / 9.0;
+}
+
+// Whether the pixel At shows a character, and the depth it then truly has: the scene's stands at its ordering-table entry.
+bool IsSprite(float2 At, inout float Depth)
+{
+	if (HasSprites == 0.0 || Depth <= 0.0)
+	{
+		return false;
+	}
+	const int2 Last = AreaSize * Factor - int2(1, 1);
+	const float True = SpriteDepth.Load(int3(clamp(int2(At), int2(0, 0), Last), 0)).r;
+	// Something well in front of the character covers it.
+	if (True <= 0.0 || Depth > True * 1.08)
+	{
+		return false;
+	}
+	Depth = True;
+	return true;
 }
 
 float4 MainPS(float4 Position : SV_Position) : SV_Target0
@@ -128,7 +154,8 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 	float3 Color = AverageScenePixels(Scene, Local * Factor, Factor);
 
 	const float Focus = HasDepth != 0 ? FocusDepth() : 0.0;
-	const float Depth = HasDepth != 0 ? DepthAt(Center) : 0.0;
+	float Depth = HasDepth != 0 ? DepthAt(Center) : 0.0;
+	const bool bSprite = IsSprite(Center, Depth);
 	const float Soft = Focus > 0.0 ? smoothstep(0.08, 0.45, abs(1.0 - Depth / Focus)) : smoothstep(0.18, 0.48, abs(Uv.y - 0.55));
 	if (Soft * DofStrength > 0.0)
 	{
@@ -142,7 +169,8 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 		Color = Sum / float(1 + 2 * TapCount);
 	}
 
-	if (Focus > 0.0 && Depth > 0.0)
+	// Characters are flat pictures: shading worked out over them would only flicker, so they keep their own.
+	if (Focus > 0.0 && Depth > 0.0 && !bSprite)
 	{
 		const float2 Pixel = floor(Center) + 0.5;
 		const float3 Here = ViewAt(Pixel, Depth);
@@ -151,12 +179,15 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 		// Towards the camera.
 		Normal = dot(Normal, Here) > 0.0 ? -Normal : Normal;
 		const float Sharp = 1.0 - 0.5 * saturate(Soft * DofStrength);
-		const bool bSunny = dot(Sun.xyz, Sun.xyz) > 0.0;
-		const float Hidden = LightScale > 0.0 ? ShadowAt(Here + Normal * Bias) : 0.0;
+		const bool bSunny = dot(Sun, Sun) > 0.0;
+		// Lifted off its surface the more, the more the surface is turned from the sun.
+		const float Slant = 1.0 - saturate(dot(Normal, Sun));
+		const float Hidden = LightScale > 0.0 ? ShadowAt(Here + Normal * (Bias * (0.5 + 2.0 * Slant))) : 0.0;
 
 		if (Lighting > 0.0 && bSunny)
 		{
-			const float Diffuse = saturate(dot(Normal, Sun.xyz)) * (1.0 - Hidden);
+			// All that leans no more than the ground does is lit alike, so that the land's facets do not show.
+			const float Diffuse = smoothstep(0.0, 0.55, dot(Normal, Sun)) * (1.0 - Hidden);
 			const float3 Lit = float3(0.82, 0.86, 0.97) + float3(0.40, 0.33, 0.20) * Diffuse;
 			Color *= lerp(float3(1.0, 1.0, 1.0), Lit, Lighting * Sharp);
 		}
@@ -179,12 +210,15 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 				{
 					const float3 Way = ViewAt(At, There) - Here;
 					const float Length = max(length(Way), 1e-4);
-					Covered += saturate(dot(Normal, Way) / Length - 0.15) * saturate(1.0 - Length / Range);
+					Covered += saturate(dot(Normal, Way) / Length - 0.3) * saturate(1.0 - Length / Range);
 				}
 			}
 			Color *= 1.0 - saturate(Covered * (Shading * 0.35)) * (1.0 - Soft * DofStrength);
 		}
 
+	}
+	if (Focus > 0.0 && Depth > 0.0)
+	{
 		const float Haze = smoothstep(0.03, 0.4, 1.0 - Depth / Focus);
 		Color = lerp(Color, float3(0.56, 0.63, 0.72), 0.4 * HazeStrength * Haze);
 	}

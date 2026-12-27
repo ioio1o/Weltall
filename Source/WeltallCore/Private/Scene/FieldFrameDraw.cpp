@@ -255,6 +255,8 @@ namespace Weltall
 		Draw.SpriteModelCorners.clear();
 		std::fill(Draw.Redirects.begin(), Draw.Redirects.end(), FFieldSceneDraw::NoRedirect);
 		Draw.bGearsDrawn = false;
+		Draw.ShadowOrder.clear();
+		Draw.ShadowRuns.clear();
 		Draw.PictureStretch.bStaged = false;
 		const FMdlColor& Background = Latest.Background;
 		// The GPU clears the screen in 15-bit colour: a texel of the same colour meets the background exactly.
@@ -296,6 +298,15 @@ namespace Weltall
 			Draw.ProjectionDistance = Lerp(static_cast<float>(Before->View.ProjectionDistance), Draw.ProjectionDistance, Alpha);
 		}
 		const FViewBlend Views = ViewsBetween(Latest, Before, Alpha);
+		// The sun and its anchor move with the camera between the ticks, as the scene does.
+		const auto Turned = [&Views](const FFloat3& Way) { return FFloat3(Views.Between.Turn({Way.X, Way.Y, Way.Z})).Normalized(); };
+		const std::array<float, 3> Origin = Views.Between.Place({static_cast<float>(WorldToView.T[0]), static_cast<float>(WorldToView.T[1]),
+			static_cast<float>(WorldToView.T[2])});
+		Draw.SunAnchor = FFloat3(Origin);
+		if (Before != nullptr)
+		{
+			Draw.Sun = Turned(Draw.Sun);
+		}
 		const std::vector<FFieldObjectView>& Objects = Latest.Scenery.Objects;
 		const bool bObjectsPair = Before != nullptr && Before->Scenery.Objects.size() == Objects.size() && Before->SceneryWorld.size() == Objects.size();
 		for (std::size_t Object = 0; Object < Objects.size(); ++Object)
@@ -319,6 +330,8 @@ namespace Weltall
 		Draw.bGearsDrawn = DoGearsFitMesh(Latest, Mesh);
 		AddGearColors(Latest, Mesh, Draw);
 		AddGearObjects(Latest, Before, Views, Draw);
+		const std::size_t CharacterCorner = Draw.DynamicCorners.size();
+		const std::size_t CharacterPolygon = Draw.DynamicPolygons.size();
 		AddFieldCharacterQuads(Latest, Before, Views, Mesh, Draw, Packs, SpriteVram);
 		AddFieldParticleQuads(Latest, Before, Views, Mesh, Draw);
 		AddFieldSpriteModels(Latest, Before, Views, Mesh, Draw);
@@ -367,6 +380,10 @@ namespace Weltall
 			AddWaveGrid(Latest.WideWave, bBlends ? std::span<const FFieldScreenWaveCell>(Before->WideWave) : std::span<const FFieldScreenWaveCell>(),
 				FFieldScreenWave::WideColumns, -FFieldScreenWave::WideMargin, Alpha, Draw.WideWaveGrid);
 			Build(Order.subspan(Waved));
+		}
+		if (Options.bShadowCasters && Draw.bDepthBuffer && !Draw.bWave && !Draw.PictureStretch.bStaged)
+		{
+			AddFieldShadowCasters(Latest, Mesh, CharacterCorner, CharacterPolygon, Draw);
 		}
 		return Before != nullptr;
 	}

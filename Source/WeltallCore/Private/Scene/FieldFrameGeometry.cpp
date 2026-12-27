@@ -236,6 +236,100 @@ namespace Weltall
 		Frames.Finish();
 	}
 
+	void AddFieldShadowCasters(const FFieldFrame& Latest, const FFieldSceneMesh& Mesh, std::size_t FirstCorner,
+		std::size_t FirstPolygon, FFieldSceneDraw& Draw)
+	{
+		const FFloat3 Up = Draw.FloorUp;
+		if (Up.IsZero() || Draw.Sun.IsZero())
+		{
+			return;
+		}
+		const auto Cross = [](const FFloat3& A, const FFloat3& B) { return FFloat3(A.Y * B.Z - A.Z * B.Y, A.Z * B.X - A.X * B.Z, A.X * B.Y - A.Y * B.X); };
+		const auto Dot = [](const FFloat3& A, const FFloat3& B) { return A.X * B.X + A.Y * B.Y + A.Z * B.Z; };
+		const auto CornerAt = [&Mesh, &Draw](uint32 Index) -> const FFieldSceneCorner&
+		{ return Index < Mesh.Corners() ? Mesh.CornerList()[Index] : Draw.DynamicCorners[Index - Mesh.Corners()]; };
+		const auto ViewOf = [&Draw](const FFieldSceneCorner& Corner)
+		{
+			const FFloat4* Rows = &Draw.Objects[3 * static_cast<std::size_t>(Corner.Object)];
+			const FFloat3& At = Corner.Position;
+			return FFloat3(Rows[0].X * At.X + Rows[0].Y * At.Y + Rows[0].Z * At.Z + Rows[0].W,
+				Rows[1].X * At.X + Rows[1].Y * At.Y + Rows[1].Z * At.Z + Rows[1].W,
+				Rows[2].X * At.X + Rows[2].Y * At.Y + Rows[2].Z * At.Z + Rows[2].W);
+		};
+		// The scenery, run by run as it is drawn, less what is flat on the screen, painted shadows and see-through texels.
+		for (const FFieldDrawRun& Run : Draw.Runs)
+		{
+			if (Run.Depth == EFieldRunDepth::None || Run.Depth == EFieldRunDepth::OutsideMask || Run.Depth == EFieldRunDepth::PushedBack
+				|| Run.Pass == static_cast<uint8>(EFieldPass::SemiTransparentTexels) || Run.Pass == static_cast<uint8>(EFieldPass::BlendAll))
+			{
+				continue;
+			}
+			const uint32 First = static_cast<uint32>(Draw.ShadowOrder.size());
+			for (uint32 At = Run.FirstVertex; At + 2 < Run.FirstVertex + Run.VertexCount; At += 3)
+			{
+				const FFieldSceneCorner& A = CornerAt(Draw.Order[At]);
+				const uint32 Polygon = A.Polygon;
+				const FFieldScenePolygonState& State = Polygon < Mesh.Polygons() ? Mesh.States()[Polygon] : Draw.DynamicPolygons[Polygon - Mesh.Polygons()];
+				// Characters are listed upright below; effects cast nothing.
+				if ((State.Flags & FieldPolygonFlags::Sprite) != 0)
+				{
+					continue;
+				}
+				const FFloat3 From = ViewOf(A);
+				const FFloat3 Across = Cross(ViewOf(CornerAt(Draw.Order[At + 1])) - From, ViewOf(CornerAt(Draw.Order[At + 2])) - From).Normalized();
+				if (std::fabs(Dot(Across, Up)) > 0.8f)
+				{
+					continue;
+				}
+				Draw.ShadowOrder.insert(Draw.ShadowOrder.end(), {Draw.Order[At], Draw.Order[At + 1], Draw.Order[At + 2]});
+			}
+			const uint32 Count = static_cast<uint32>(Draw.ShadowOrder.size()) - First;
+			if (Count > 0)
+			{
+				FFieldDrawRun Cast = Run;
+				Cast.FirstVertex = First;
+				Cast.VertexCount = Count;
+				Draw.ShadowRuns.push_back(Cast);
+			}
+		}
+		// The characters: the sprite's width across the sun's way, its height straight up from its feet.
+		FFloat3 Side = Cross(Up, Draw.Sun).Normalized();
+		Side = Side.X < 0.0f ? Side * -1.0f : Side;
+		const uint32 First = static_cast<uint32>(Draw.ShadowOrder.size());
+		constexpr std::size_t QuadCornerCount = std::size(QuadTriangleCorners);
+		for (std::size_t Quad = 0; Quad < Latest.Quads.size(); ++Quad)
+		{
+			const FFieldCharacterView& Character = Latest.Characters[Latest.Quads[Quad].Character];
+			// What lies flat already, and what water hides the feet of, casts none.
+			if (Character.bOnFloor || Character.Clip != ESpriteClip::None)
+			{
+				continue;
+			}
+			const uint32 Polygon = Mesh.Polygons() + static_cast<uint32>(Draw.DynamicPolygons.size());
+			for (std::size_t Corner = 0; Corner < QuadCornerCount; ++Corner)
+			{
+				// A standing character's corners are counted from its feet, by a matrix of its own that only moves them.
+				FFieldSceneCorner Out = Draw.DynamicCorners[FirstCorner + Quad * QuadCornerCount + Corner];
+				const std::size_t Row = 3 * static_cast<std::size_t>(Out.Object);
+				const FFloat3 Feet(Draw.Objects[Row].W, Draw.Objects[Row + 1].W, Draw.Objects[Row + 2].W);
+				Out.Position = Feet + Side * Out.Position.X - Up * Out.Position.Y;
+				Out.Object = Mesh.ViewSpaceObject();
+				Out.Polygon = Polygon;
+				Draw.ShadowOrder.push_back(Mesh.Corners() + static_cast<uint32>(Draw.DynamicCorners.size()));
+				Draw.DynamicCorners.push_back(Out);
+			}
+			FFieldScenePolygonState State = Draw.DynamicPolygons[FirstPolygon + Quad];
+			State.Flags = FieldPolygonFlags::Sprite;
+			Draw.DynamicPolygons.push_back(State);
+			Draw.Colors.emplace_back(0u, 0u, 0u, 0u);
+		}
+		const uint32 Count = static_cast<uint32>(Draw.ShadowOrder.size()) - First;
+		if (Count > 0)
+		{
+			Draw.ShadowRuns.push_back({First, Count, static_cast<uint8>(EFieldPass::PlainTexels)});
+		}
+	}
+
 	void AddFieldBackdrop(const FFieldFrame& Latest, const FFieldFrame* Previous, const FViewBlend& Views, const FFieldSceneMesh& Mesh,
 		FFieldSceneDraw& Draw)
 	{

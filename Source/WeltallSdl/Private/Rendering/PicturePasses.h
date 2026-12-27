@@ -37,7 +37,9 @@ namespace Weltall::Sdl
 		/** The sun's camera's projection scale, 0 where there is no shadow map. */
 		float LightScale = 0.0f;
 		float Bias = 0.0f;
-		float Sun[4] = {};
+		/** xyz towards the sun; HasSprites follows it. */
+		float Sun[3] = {};
+		float HasSprites = 0.0f;
 		/** View space to the sun camera's, the translation in w. */
 		float LightRows[3][4] = {};
 	};
@@ -53,7 +55,8 @@ namespace Weltall::Sdl
 		void Copy(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, const FDisplayRect& Area, int32 OriginX, int32 OriginY, int32 Factor = 1) const;
 
 		/** Copy, with the HD-2D look (Hd2d.hlsl). Depth is Source's, or null where it cannot be read; Glow, what Hd2dGlow made of Source, or null. */
-		void Hd2d(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, SDL_GPUTexture* Depth, SDL_GPUTexture* Glow, SDL_GPUTexture* ShadowMap, const FDisplayRect& Area,
+		void Hd2d(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, SDL_GPUTexture* Depth, SDL_GPUTexture* Glow, SDL_GPUTexture* ShadowMap, SDL_GPUTexture* Sprites,
+			const FDisplayRect& Area,
 			int32 Factor, const FHd2dStrengths& Strengths, const FHd2dView& View) const;
 
 		/** The light the bright warm parts of Source (Width x Height) cast around them, over the whole of a small target (Hd2dGlow.hlsl). */

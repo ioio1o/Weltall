@@ -180,6 +180,12 @@ namespace Weltall::Sdl
 		SdlKit::FKeptTexture Shadow;
 		SdlKit::FStreamBuffer ShadowObjects{SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ};
 		SdlKit::FStreamBuffer ShadowPolygons{SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ};
+		SdlKit::FStreamBuffer ShadowOrder{SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ};
+		/** The characters alone as the camera sees them, at their true depths, for HD-2D to know their pixels by. */
+		SDL_GPUTexture* SpriteTarget = nullptr;
+		SdlKit::FKeptTexture Sprites;
+		SdlKit::FStreamBuffer SpriteOrder{SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ};
+		std::vector<FFieldDrawRun> SpriteRuns;
 		FHd2dView View;
 	};
 
@@ -235,6 +241,7 @@ namespace Weltall::Sdl
 		Ready.bDepthRead = false;
 		Ready.GlowTarget = nullptr;
 		Ready.ShadowTarget = nullptr;
+		Ready.SpriteTarget = nullptr;
 		Ready.View = {};
 		const FFieldSceneDraw& Draw = *Scene.Draw;
 		// Samples cannot be read back as one depth, so the HD-2D look takes the place of multisampling where it reads depth.
@@ -296,7 +303,7 @@ namespace Weltall::Sdl
 			Ready.View.Sun[0] = Draw.Sun.X;
 			Ready.View.Sun[1] = Draw.Sun.Y;
 			Ready.View.Sun[2] = Draw.Sun.Z;
-			if (Hd2dStrengths.Shadows > 0.0f && !bStretched)
+			if (!bStretched)
 			{
 				PrepareShadow(Copy, Ready, Area);
 			}
@@ -371,7 +378,7 @@ namespace Weltall::Sdl
 			}
 			Runs(ColorInto(Picture, nullptr, false), Draw.WaveRuns, RunCount);
 		}
-		if (Ready.ShadowTarget != nullptr)
+		if (Ready.ShadowTarget != nullptr || Ready.SpriteTarget != nullptr)
 		{
 			DrawShadow(Commands, Ready);
 		}
@@ -399,7 +406,7 @@ namespace Weltall::Sdl
 		}
 		if (bHd2d)
 		{
-			Passes->Hd2d(Pass, Ready.Picture.Texture.Get(), Ready.bDepthRead ? Ready.DepthTarget : nullptr, Ready.GlowTarget, Ready.ShadowTarget, Ready.Area, Ready.Factor,
+			Passes->Hd2d(Pass, Ready.Picture.Texture.Get(), Ready.bDepthRead ? Ready.DepthTarget : nullptr, Ready.GlowTarget, Ready.ShadowTarget, Ready.SpriteTarget, Ready.Area, Ready.Factor,
 				Hd2dStrengths, Ready.View);
 			return;
 		}
@@ -414,13 +421,72 @@ namespace Weltall::Sdl
 	void FSceneRenderer::PrepareShadow(SDL_GPUCopyPass* Copy, FReadyScene& Ready, const FDisplayRect& Area)
 	{
 		const FFieldSceneDraw& Draw = *Ready.Draw;
-		const float Focus = Draw.SunFocus;
-		if (Focus <= 0.0f || Draw.Sun.IsZero() || Draw.FloorUp.IsZero())
+		if (!ShadowPipeline)
+		{
+			// The scene's own shaders: their colour goes nowhere, their discarded texels leave no depth.
+			SDL_GPUGraphicsPipelineCreateInfo Info{};
+			Info.vertex_shader = VertexShader.Get();
+			Info.fragment_shader = PixelShader.Get();
+			Info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+			Info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+			Info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+			Info.rasterizer_state.enable_depth_clip = true;
+			Info.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
+			Info.depth_stencil_state.enable_depth_test = true;
+			Info.depth_stencil_state.enable_depth_write = true;
+			Info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
+			Info.target_info.depth_stencil_format = DepthFormat;
+			Info.target_info.has_depth_stencil_target = true;
+			ShadowPipeline = SdlKit::FGpuPipeline(Device, SDL_CreateGPUGraphicsPipeline(Device, &Info));
+			if (!ShadowPipeline)
+			{
+				SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Shadows cannot be drawn: %s", SDL_GetError());
+				return;
+			}
+		}
+		// Sprites stand at their ordering-table entries' depths for the camera; these passes see them where they are.
+		std::vector<FFieldScenePolygonState> Polygons = Draw.DynamicPolygons;
+		for (FFieldScenePolygonState& Polygon : Polygons)
+		{
+			Polygon.Flags &= (1u << FieldPolygonFlags::EntryShift) - 1;
+		}
+		if (!Ready.ShadowPolygons.SendList(Device, Copy, Polygons))
 		{
 			return;
 		}
-		// Half the width of the ground the map covers: the screen's at the characters' distance, and a margin for what casts from beside it.
-		const float Half = 1.6f * Focus / std::max(Ready.View.ProjectionScale[0], 0.1f);
+		// The characters' pixels: their quads' own corners, the children's models being solid already.
+		const FSceneMesh& Mesh = static_cast<const FSceneMesh&>(*Ready.Mesh);
+		const uint32 MeshCorners = Mesh.Mesh().Corners();
+		const uint32 MeshPolygons = Mesh.Mesh().Polygons();
+		std::vector<uint32> Characters;
+		for (uint32 At = 0; At + 2 < Draw.DynamicCorners.size(); At += 3)
+		{
+			const FFieldSceneCorner& Corner = Draw.DynamicCorners[At];
+			if (Corner.Polygon < MeshPolygons || Corner.Object < static_cast<uint32>(Draw.FirstSpriteRow) / 3)
+			{
+				continue;
+			}
+			const FFieldScenePolygonState& State = Draw.DynamicPolygons[Corner.Polygon - MeshPolygons];
+			if ((State.Flags & FieldPolygonFlags::Sprite) != 0)
+			{
+				Characters.insert(Characters.end(), {MeshCorners + At, MeshCorners + At + 1, MeshCorners + At + 2});
+			}
+		}
+		if (!Characters.empty() && Ready.SpriteOrder.SendList(Device, Copy, Characters))
+		{
+			Ready.SpriteRuns = {{0, static_cast<uint32>(Characters.size()), static_cast<uint8>(EFieldPass::PlainTexels)}};
+			Ready.SpriteTarget = Ready.Sprites.Fit(Device, DepthFormat, Area.Width * Ready.Factor, Area.Height * Ready.Factor, SDL_GPU_SAMPLECOUNT_1,
+				SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+		}
+
+		const float Focus = Draw.SunFocus;
+		if (Hd2dStrengths.Shadows <= 0.0f || Draw.ShadowRuns.empty() || Focus <= 0.0f)
+		{
+			return;
+		}
+		// Half the width of the ground the map covers, in steps, so that its texels do not change size as the camera moves.
+		const float Wanted = 1.6f * Focus / std::max(Ready.View.ProjectionScale[0], 0.1f);
+		const float Half = std::pow(1.3f, std::ceil(std::log(Wanted) / std::log(1.3f)));
 		const float Distance = 8.0f * Half;
 		const auto Dot = [](const FFloat3& A, const FFloat3& B) { return A.X * B.X + A.Y * B.Y + A.Z * B.Z; };
 		const auto Cross = [](const FFloat3& A, const FFloat3& B) { return FFloat3(A.Y * B.Z - A.Z * B.Y, A.Z * B.X - A.X * B.Z, A.X * B.Y - A.Y * B.X); };
@@ -428,7 +494,10 @@ namespace Weltall::Sdl
 		const FFloat3 Forward = Draw.Sun * -1.0f;
 		const FFloat3 Right = Cross(Draw.FloorUp * -1.0f, Forward).Normalized();
 		const FFloat3 Down = Cross(Forward, Right);
-		const FFloat3 Eye = FFloat3(0.0f, 0.0f, Focus) - Forward * Distance;
+		FFloat3 Eye = FFloat3(0.0f, 0.0f, Focus) - Forward * Distance;
+		// The world's origin falls on a texel's corner wherever the camera is, so that shadows' edges do not crawl.
+		const float Texel = 2.0f * Half / static_cast<float>(ShadowMapSize);
+		Eye = Eye + Right * std::fmod(Dot(Right, Draw.SunAnchor - Eye), Texel) + Down * std::fmod(Dot(Down, Draw.SunAnchor - Eye), Texel);
 		const FFloat3 Axes[3] = {Right, Down, Forward};
 		for (int32 Row = 0; Row < 3; ++Row)
 		{
@@ -451,53 +520,38 @@ namespace Weltall::Sdl
 					Light[0] * X.Z + Light[1] * Y.Z + Light[2] * Z.Z, Light[0] * X.W + Light[1] * Y.W + Light[2] * Z.W + Light[3]);
 			}
 		}
-		// Sprites stand at their ordering-table entries' depths for the camera; the sun sees them where they are.
-		std::vector<FFieldScenePolygonState> Polygons = Draw.DynamicPolygons;
-		for (FFieldScenePolygonState& Polygon : Polygons)
-		{
-			Polygon.Flags &= (1u << FieldPolygonFlags::EntryShift) - 1;
-		}
 		SDL_GPUTexture* Map = Ready.Shadow.Fit(Device, DepthFormat, ShadowMapSize, ShadowMapSize, SDL_GPU_SAMPLECOUNT_1,
 			SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
-		if (Map == nullptr || !Ready.ShadowObjects.SendList(Device, Copy, Objects) || !Ready.ShadowPolygons.SendList(Device, Copy, Polygons))
+		if (Map == nullptr || !Ready.ShadowObjects.SendList(Device, Copy, Objects) || !Ready.ShadowOrder.SendList(Device, Copy, Draw.ShadowOrder))
 		{
 			return;
 		}
-		if (!ShadowPipeline)
-		{
-			// The scene's own shaders: their colour goes nowhere, their discarded texels cast nothing.
-			SDL_GPUGraphicsPipelineCreateInfo Info{};
-			Info.vertex_shader = VertexShader.Get();
-			Info.fragment_shader = PixelShader.Get();
-			Info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
-			Info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
-			Info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
-			Info.rasterizer_state.enable_depth_clip = true;
-			Info.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
-			Info.depth_stencil_state.enable_depth_test = true;
-			Info.depth_stencil_state.enable_depth_write = true;
-			Info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
-			Info.target_info.depth_stencil_format = DepthFormat;
-			Info.target_info.has_depth_stencil_target = true;
-			ShadowPipeline = SdlKit::FGpuPipeline(Device, SDL_CreateGPUGraphicsPipeline(Device, &Info));
-			if (!ShadowPipeline)
-			{
-				SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Shadows cannot be drawn: %s", SDL_GetError());
-				return;
-			}
-		}
 		Ready.ShadowTarget = Map;
 		Ready.View.LightScale = Distance / Half;
-		Ready.View.Bias = 0.02f * Half;
+		Ready.View.Bias = 0.012f * Half;
 	}
 
 	void FSceneRenderer::DrawShadow(SDL_GPUCommandBuffer* Commands, const FReadyScene& Ready)
 	{
-		const FFieldSceneDraw& Draw = *Ready.Draw;
+		if (Ready.SpriteTarget != nullptr)
+		{
+			DrawDepth(Commands, Ready, Ready.SpriteTarget, Ready.SpriteOrder.Get(), Ready.Objects.Get(),
+				{Ready.View.ProjectionScale[0], Ready.View.ProjectionScale[1]}, Ready.SpriteRuns);
+		}
+		if (Ready.ShadowTarget != nullptr)
+		{
+			DrawDepth(Commands, Ready, Ready.ShadowTarget, Ready.ShadowOrder.Get(), Ready.ShadowObjects.Get(),
+				{Ready.View.LightScale, Ready.View.LightScale}, Ready.Draw->ShadowRuns);
+		}
+	}
+
+	void FSceneRenderer::DrawDepth(SDL_GPUCommandBuffer* Commands, const FReadyScene& Ready, SDL_GPUTexture* Target, SDL_GPUBuffer* Order,
+		SDL_GPUBuffer* Objects, FFloat2 ProjectionScale, const std::vector<FFieldDrawRun>& Runs)
+	{
 		const FSceneMesh& Mesh = static_cast<const FSceneMesh&>(*Ready.Mesh);
 		const FVramTexture& Vram = static_cast<const FVramTexture&>(*Ready.Vram);
 		SDL_GPUDepthStencilTargetInfo Depth{};
-		Depth.texture = Ready.ShadowTarget;
+		Depth.texture = Target;
 		Depth.cycle = true;
 		Depth.clear_depth = 0.0f;
 		Depth.load_op = SDL_GPU_LOADOP_CLEAR;
@@ -506,7 +560,7 @@ namespace Weltall::Sdl
 		Depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
 		SDL_GPURenderPass* Pass = SDL_BeginGPURenderPass(Commands, nullptr, 0, &Depth);
 		SDL_BindGPUGraphicsPipeline(Pass, ShadowPipeline.Get());
-		SDL_GPUBuffer* const VertexStorage[VertexBuffers] = {Mesh.Corners(), Ready.DynamicCorners.Get(), Ready.Order.Get(), Ready.ShadowObjects.Get(),
+		SDL_GPUBuffer* const VertexStorage[VertexBuffers] = {Mesh.Corners(), Ready.DynamicCorners.Get(), Order, Objects,
 			Ready.Colors.Get(), Mesh.Polygons(), Ready.ShadowPolygons.Get()};
 		SDL_GPUBuffer* const PixelStorage[PixelBuffers] = {Mesh.Polygons(), Ready.ShadowPolygons.Get()};
 		SDL_BindGPUVertexStorageBuffers(Pass, 0, VertexStorage, VertexBuffers);
@@ -522,7 +576,7 @@ namespace Weltall::Sdl
 		SDL_BindGPUFragmentSamplers(Pass, OwnTextures, Replacements.data(), static_cast<Uint32>(Replacements.size()));
 
 		FVertexParameters VertexParameters;
-		VertexParameters.ProjectionScale = {Ready.View.LightScale, Ready.View.LightScale};
+		VertexParameters.ProjectionScale = ProjectionScale;
 		VertexParameters.StaticCorners = Mesh.Mesh().Corners();
 		VertexParameters.StaticPolygons = Mesh.Mesh().Polygons();
 		FPixelParameters PixelParameters;
@@ -533,14 +587,8 @@ namespace Weltall::Sdl
 		PixelParameters.Replacements = Vram.Replacements().Parameters();
 		PixelParameters.ColorScale = 1.0f;
 		PixelParameters.OutputAlpha = 1.0f;
-		for (const FFieldDrawRun& Run : Draw.Runs)
+		for (const FFieldDrawRun& Run : Runs)
 		{
-			// What is solid: not the flat backgrounds, the painted shadows or the see-through texels.
-			if (Run.Depth == EFieldRunDepth::None || Run.Depth == EFieldRunDepth::OutsideMask || Run.Depth == EFieldRunDepth::PushedBack
-				|| Run.Pass == static_cast<uint8>(EFieldPass::SemiTransparentTexels))
-			{
-				continue;
-			}
 			VertexParameters.FirstVertex = Run.FirstVertex;
 			SDL_PushGPUVertexUniformData(Commands, 0, &VertexParameters, sizeof(VertexParameters));
 			PixelParameters.DrawPass = Run.Pass;

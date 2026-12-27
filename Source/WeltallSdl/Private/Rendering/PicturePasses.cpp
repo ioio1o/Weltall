@@ -67,7 +67,7 @@ namespace Weltall::Sdl
 		std::unique_ptr<FPicturePasses> Passes(new FPicturePasses());
 		Passes->Common = &Common;
 		Passes->CopyPipeline = SdlKit::MakeFullscreenPipeline(Device, {SceneResolveMainPSSpirv, SceneResolveMainPSMsl, "MainPS"}, Bindings(1, 1), TargetFormat);
-		Passes->Hd2dPipeline = SdlKit::MakeFullscreenPipeline(Device, {Hd2dMainPSSpirv, Hd2dMainPSMsl, "MainPS"}, Bindings(4, 1), TargetFormat);
+		Passes->Hd2dPipeline = SdlKit::MakeFullscreenPipeline(Device, {Hd2dMainPSSpirv, Hd2dMainPSMsl, "MainPS"}, Bindings(5, 1), TargetFormat);
 		Passes->GlowPipeline = SdlKit::MakeFullscreenPipeline(Device, {Hd2dGlowMainPSSpirv, Hd2dGlowMainPSMsl, "MainPS"}, Bindings(2, 1), TargetFormat);
 		Passes->StretchPipeline = SdlKit::MakeFullscreenPipeline(Device, {PictureStretchMainPSSpirv, PictureStretchMainPSMsl, "MainPS"}, Bindings(1, 1), TargetFormat);
 		Passes->FillPipeline = SdlKit::MakeFullscreenPipeline(Device, {FillMainPSSpirv, FillMainPSMsl, "MainPS"}, Bindings(0, 1), TargetFormat);
@@ -90,7 +90,8 @@ namespace Weltall::Sdl
 		SDL_DrawGPUPrimitives(Pass.Handle(), 3, 1, 0, 0);
 	}
 
-	void FPicturePasses::Hd2d(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, SDL_GPUTexture* Depth, SDL_GPUTexture* Glow, SDL_GPUTexture* ShadowMap, const FDisplayRect& Area,
+	void FPicturePasses::Hd2d(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, SDL_GPUTexture* Depth, SDL_GPUTexture* Glow, SDL_GPUTexture* ShadowMap, SDL_GPUTexture* Sprites,
+		const FDisplayRect& Area,
 		int32 Factor, const FHd2dStrengths& Strengths, const FHd2dView& View) const
 	{
 		if (Source == nullptr || !Pass.SetArea(ToSdl(Area)))
@@ -99,14 +100,16 @@ namespace Weltall::Sdl
 		}
 		SDL_BindGPUGraphicsPipeline(Pass.Handle(), Hd2dPipeline.Get());
 		// Every slot is bound, whether or not there is a depth or a glow to read.
-		const SDL_GPUTextureSamplerBinding Textures[4] = {Common->ReadNearest(Source), Common->ReadNearest(Depth != nullptr ? Depth : Source),
-			Common->ReadLinear(Glow != nullptr ? Glow : Source), Common->ReadNearest(ShadowMap != nullptr ? ShadowMap : Source)};
-		SDL_BindGPUFragmentSamplers(Pass.Handle(), 0, Textures, 4);
+		const SDL_GPUTextureSamplerBinding Textures[5] = {Common->ReadNearest(Source), Common->ReadNearest(Depth != nullptr ? Depth : Source),
+			Common->ReadLinear(Glow != nullptr ? Glow : Source), Common->ReadNearest(ShadowMap != nullptr ? ShadowMap : Source),
+			Common->ReadNearest(Sprites != nullptr ? Sprites : Source)};
+		SDL_BindGPUFragmentSamplers(Pass.Handle(), 0, Textures, 5);
 		FHd2dParameters Parameters{{Area.X, Area.Y}, {Area.Width, Area.Height}, Factor, Depth != nullptr ? 1 : 0, Strengths, View};
 		if (ShadowMap == nullptr)
 		{
 			Parameters.View.LightScale = 0.0f;
 		}
+		Parameters.View.HasSprites = Sprites != nullptr ? 1.0f : 0.0f;
 		if (Glow == nullptr)
 		{
 			Parameters.Strengths.Light = 0.0f;

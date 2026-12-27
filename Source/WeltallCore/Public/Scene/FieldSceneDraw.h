@@ -344,6 +344,11 @@ namespace Weltall
 		/** Towards the sun in view space, fixed in the world, and how far ahead the characters stand; zero where no shadows are cast. */
 		FFloat3 Sun;
 		float SunFocus = 0.0f;
+		/** A point fixed in the world, in view space, that the shadow map's texels are held to. */
+		FFloat3 SunAnchor;
+		/** What casts shadows: corners in threes, and the runs of them by the pass that draws their texels. */
+		std::vector<uint32> ShadowOrder;
+		std::vector<FFieldDrawRun> ShadowRuns;
 		/**
 		 * What gives a point of the view drawn (its x, y, z and 1) the depth it had in the tick's own, which the sprites'
 		 * ordering-table entries count in: its z, until the view moves on from the tick's.
