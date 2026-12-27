@@ -484,14 +484,15 @@ namespace Weltall::Sdl
 		}
 		if (!Characters.empty() && Ready.SpriteOrder.SendList(Device, Copy, Characters))
 		{
-			Ready.SpriteRuns = {{0, static_cast<uint32>(Characters.size()), static_cast<uint8>(EFieldPass::PlainTexels)}};
+			// Every drawn texel: many palettes mark a character's as semi-transparent, though it is drawn solid.
+			Ready.SpriteRuns = {{0, static_cast<uint32>(Characters.size()), static_cast<uint8>(EFieldPass::Opaque)}};
 			Ready.SpriteTarget = Ready.Sprites.Fit(Device, DepthFormat, Area.Width * Ready.Factor, Area.Height * Ready.Factor, SDL_GPU_SAMPLECOUNT_1,
 				SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
 		}
 
 		if (Hd2dStrengths.Shadows > 0.0f && !Draw.GroundOrder.empty() && Ready.GroundOrder.SendList(Device, Copy, Draw.GroundOrder))
 		{
-			Ready.GroundRuns = {{0, static_cast<uint32>(Draw.GroundOrder.size()), static_cast<uint8>(EFieldPass::PlainTexels)}};
+			Ready.GroundRuns = {{0, static_cast<uint32>(Draw.GroundOrder.size()), static_cast<uint8>(EFieldPass::Opaque)}};
 			Ready.GroundTarget = Ready.Ground.Fit(Device, DepthFormat, Area.Width * Ready.Factor, Area.Height * Ready.Factor, SDL_GPU_SAMPLECOUNT_1,
 				SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
 		}
