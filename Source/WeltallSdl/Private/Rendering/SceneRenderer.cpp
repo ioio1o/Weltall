@@ -304,6 +304,7 @@ namespace Weltall::Sdl
 			const FFloat2 Scale = SceneProjectionScale(Draw, Area.Width, Area.Height);
 			Ready.View.ProjectionScale[0] = Scale.X;
 			Ready.View.ProjectionScale[1] = Scale.Y;
+			Ready.View.FocusDepth = Draw.SunFocus > 0.0f ? ScenePasses::NearPlane / Draw.SunFocus : 0.0f;
 			Ready.View.Sun[0] = Draw.Sun.X;
 			Ready.View.Sun[1] = Draw.Sun.Y;
 			Ready.View.Sun[2] = Draw.Sun.Z;

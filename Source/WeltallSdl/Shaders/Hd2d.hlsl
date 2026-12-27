@@ -43,6 +43,8 @@ cbuffer FHd2dParameters : register(b0, space3)
 	float3 Sun;
 	float HasSprites;
 	float4 LightRows[3];
+	// The depth in focus where the game knows it, else 0.
+	float GivenFocus;
 };
 
 static const int TapCount = 8;
@@ -62,7 +64,7 @@ float DepthAt(float2 At)
 	return SceneDepth.Load(int3(clamp(int2(At), int2(0, 0), Last), 0)).r;
 }
 
-// The depth in focus: that of what stands around the middle of the picture, where the camera keeps the player.
+// The depth in focus where the game gives none: that of what stands around the middle of the picture, where the camera keeps the player.
 float FocusDepth()
 {
 	const float2 Size = float2(AreaSize * Factor);
@@ -160,10 +162,12 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 	const float Unit = float(AreaSize.y * Factor) / 270.0;
 	float3 Color = AverageScenePixels(Scene, Local * Factor, Factor);
 
-	const float Focus = HasDepth != 0 ? FocusDepth() : 0.0;
+	// Read from the pixels alone, a painted floor without depth could leave no focus for a frame, and with it no shading.
+	const float Focus = HasDepth == 0 ? 0.0 : GivenFocus > 0.0 ? GivenFocus : FocusDepth();
 	float Depth = HasDepth != 0 ? DepthAt(Center) : 0.0;
 	const bool bSprite = IsSprite(Center, Depth);
-	const float Soft = Focus > 0.0 ? smoothstep(0.08, 0.45, abs(1.0 - Depth / Focus)) : smoothstep(0.18, 0.48, abs(Uv.y - 0.55));
+	// What has no depth (painted floors and backdrops) blurs by its height on screen.
+	const float Soft = Focus > 0.0 && Depth > 0.0 ? smoothstep(0.08, 0.45, abs(1.0 - Depth / Focus)) : smoothstep(0.18, 0.48, abs(Uv.y - 0.55));
 	if (Soft * DofStrength > 0.0)
 	{
 		const float Radius = Soft * DofStrength * Unit * 1.8;

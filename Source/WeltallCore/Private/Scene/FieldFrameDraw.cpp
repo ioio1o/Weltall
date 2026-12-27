@@ -274,18 +274,23 @@ namespace Weltall
 		const FFloat3 East = FFloat3(WorldToView.M[0][0], WorldToView.M[1][0], WorldToView.M[2][0]).Normalized();
 		const FFloat3 North = FFloat3(WorldToView.M[0][2], WorldToView.M[1][2], WorldToView.M[2][2]).Normalized();
 		Draw.Sun = (Draw.FloorUp - East * 0.6f - North * 0.4f).Normalized();
-		float Ahead = 0.0f;
-		int32 Standing = 0;
+		// How far ahead the standing character nearest the middle of the view is: the one the camera follows.
+		Draw.SunFocus = 0.0f;
+		float Nearest = 0.0f;
 		for (const FFieldCharacterView& Character : Latest.Characters)
 		{
-			const float Z = FFloat3(Character.Origin).Z;
-			if (!Character.bOnFloor && Z > 0.0f)
+			const FFloat3 Origin(Character.Origin);
+			if (Character.bOnFloor || Origin.Z <= 0.0f)
 			{
-				Ahead += Z;
-				++Standing;
+				continue;
+			}
+			const float Off = (Origin.X * Origin.X + Origin.Y * Origin.Y) / (Origin.Z * Origin.Z);
+			if (Draw.SunFocus == 0.0f || Off < Nearest)
+			{
+				Draw.SunFocus = Origin.Z;
+				Nearest = Off;
 			}
 		}
-		Draw.SunFocus = Standing > 0 ? Ahead / static_cast<float>(Standing) : 0.0f;
 		const FVramRect& Clip = Latest.DrawClip;
 		Draw.bClipped = Clip.X != 0 || Clip.Y != 0 || Clip.Width != FFieldScreenWave::ScreenWidth || Clip.Height != FFieldScreenWave::ScreenHeight;
 		Draw.Clip = {static_cast<int16>(Clip.X), static_cast<int16>(Clip.Y), static_cast<int16>(Clip.Width), static_cast<int16>(Clip.Height)};

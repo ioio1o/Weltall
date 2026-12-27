@@ -42,6 +42,9 @@ namespace Weltall::Sdl
 		float HasSprites = 0.0f;
 		/** View space to the sun camera's, the translation in w. */
 		float LightRows[3][4] = {};
+		/** The depth in focus as the depth buffer holds depths, 0 where the pixels must say. */
+		float FocusDepth = 0.0f;
+		float Padding[3] = {};
 	};
 
 	/** What is drawn over a rectangle of a target of one format, pixel by pixel: pictures already drawn, and colours. */
