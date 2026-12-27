@@ -543,6 +543,13 @@ namespace Weltall::Sdl
 					Light[0] * X.Z + Light[1] * Y.Z + Light[2] * Z.Z, Light[0] * X.W + Light[1] * Y.W + Light[2] * Z.W + Light[3]);
 			}
 		}
+		// The characters' casters are brought as far towards the sun as the receivers are lifted (Hd2d.hlsl), so their shadows
+		// start at their feet. They shade no sprite, so nothing of theirs can shade itself.
+		const float Bias = 0.006f * Half;
+		for (std::size_t First = static_cast<std::size_t>(Draw.FirstSpriteRow); First + 2 < Objects.size(); First += 3)
+		{
+			Objects[First + 2].W -= 3.0f * Bias;
+		}
 		SDL_GPUTexture* Map = Ready.Shadow.Fit(Device, DepthFormat, ShadowMapSize, ShadowMapSize, SDL_GPU_SAMPLECOUNT_1,
 			SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
 		if (Map == nullptr || !Ready.ShadowObjects.SendList(Device, Copy, Objects) || !Ready.ShadowOrder.SendList(Device, Copy, Draw.ShadowOrder))
@@ -551,7 +558,7 @@ namespace Weltall::Sdl
 		}
 		Ready.ShadowTarget = Map;
 		Ready.View.LightScale = Distance / Half;
-		Ready.View.Bias = 0.006f * Half;
+		Ready.View.Bias = Bias;
 	}
 
 	void FSceneRenderer::DrawShadow(SDL_GPUCommandBuffer* Commands, const FReadyScene& Ready)

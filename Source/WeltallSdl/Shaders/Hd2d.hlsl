@@ -119,8 +119,9 @@ float ShadowAt(float3 Point)
 	return Hidden / 25.0;
 }
 
-// How much of the pixel At a character's shadow covers, its edge softened. Depth is the pixel's: 0 on a painted floor.
-float GroundShade(float2 At, float Depth, float Unit)
+// How much of the painted floor's pixel At a character's shadow covers, its edge softened. A floor with no depth cannot
+// be looked up in the shadow map.
+float GroundShade(float2 At, float Unit)
 {
 	if (HasGround == 0.0)
 	{
@@ -134,10 +135,7 @@ float GroundShade(float2 At, float Depth, float Unit)
 		[unroll] for (int X = 0; X < 4; ++X)
 		{
 			const float2 Tap = At + (float2(float(X), float(Y)) - 1.5) * (Unit * 1.2);
-			const float There = GroundDepth.Load(int3(clamp(int2(Tap), int2(0, 0), Last), 0)).r;
-			// Not on what stands well before the ground the shadow lies on, nor on what lies far beyond it.
-			const bool bOn = There > 0.0 && (Depth <= 0.0 || (Depth < There * 1.15 && Depth > There * 0.85));
-			Sum += bOn ? Weight[X] * Weight[Y] : 0.0;
+			Sum += GroundDepth.Load(int3(clamp(int2(Tap), int2(0, 0), Last), 0)).r > 0.0 ? Weight[X] * Weight[Y] : 0.0;
 		}
 	}
 	return Sum / 36.0;
@@ -188,11 +186,10 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 		Color = Sum / float(1 + 2 * TapCount);
 	}
 
-	const float Thrown = bSprite ? 0.0 : GroundShade(Center, Depth, Unit);
 	// A painted floor has no surface to light: the shadow alone falls on it.
 	if (Depth <= 0.0)
 	{
-		Color *= lerp(float3(1.0, 1.0, 1.0), float3(0.50, 0.54, 0.70), saturate(Shadows * Thrown));
+		Color *= lerp(float3(1.0, 1.0, 1.0), float3(0.50, 0.54, 0.70), saturate(Shadows * GroundShade(Center, Unit)));
 	}
 
 	if (Focus > 0.0 && Depth > 0.0)
@@ -204,9 +201,7 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 		// No surface's tilt is guessed from the depth: along the ground's polygon edges the guess is wrong and draws them.
 		// The point is lifted towards the sun, so that a surface casting on the map does not shade itself. The game shades a
 		// character as a whole by what stands between it and the sun (FieldFrameGeometry.cpp).
-		float Hidden = LightScale > 0.0 && !bSprite ? ShadowAt(Here + Sun * (2.0 * Bias)) : 0.0;
-		// The characters' shadows and the scenery's are one shade, not one on top of the other.
-		Hidden = max(Hidden, Thrown);
+		const float Hidden = LightScale > 0.0 && !bSprite ? ShadowAt(Here + Sun * (2.0 * Bias)) : 0.0;
 
 		if (Lighting > 0.0 && bSunny)
 		{

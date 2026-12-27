@@ -470,6 +470,7 @@ namespace Weltall
 		}
 		FFloat3 Side = Cross(Up, Draw.Sun).Normalized();
 		Side = Side.X < 0.0f ? Side * -1.0f : Side;
+		std::vector<uint32> Standing;
 		for (std::size_t Quad = 0; Quad < Latest.Quads.size(); ++Quad)
 		{
 			if (!Stands(Quad))
@@ -492,7 +493,20 @@ namespace Weltall
 			Draw.DynamicPolygons.push_back(State);
 			// Black: its texels only give its shape.
 			Draw.Colors.emplace_back(0u, 0u, 0u, 0u);
+			// And for the shadow map, the sprite standing upright across the sun's way, whatever way the camera looks.
+			for (std::size_t Corner = 0; Corner < QuadCornerCount; ++Corner)
+			{
+				FFieldSceneCorner Out = Draw.DynamicCorners[FirstCorner + Quad * QuadCornerCount + Corner];
+				Out.Position = Side * Out.Position.X + Up * -Out.Position.Y;
+				Out.Polygon = Polygon;
+				Standing.push_back(Mesh.Corners() + static_cast<uint32>(Draw.DynamicCorners.size()));
+				Draw.DynamicCorners.push_back(Out);
+			}
 		}
+		// Appended after the characters' shade was worked out: they shade no sprite.
+		const uint32 First = static_cast<uint32>(Draw.ShadowOrder.size());
+		Draw.ShadowOrder.insert(Draw.ShadowOrder.end(), Standing.begin(), Standing.end());
+		AddRun(First, EFieldPass::Opaque);
 	}
 
 	void AddFieldBackdrop(const FFieldFrame& Latest, const FFieldFrame* Previous, const FViewBlend& Views, const FFieldSceneMesh& Mesh,
