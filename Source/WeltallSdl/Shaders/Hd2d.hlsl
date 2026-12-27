@@ -91,18 +91,6 @@ float3 ViewAt(float2 At, float Depth)
 	return float3(Ndc.x * Z / ProjectionScale.x, -Ndc.y * Z / ProjectionScale.y, Z);
 }
 
-// The way from here to the neighbour across Step, taken from the side nearer in depth, so that no edge is straddled.
-float3 Tangent(float2 Center, float2 Step, float3 Here)
-{
-	const float2 To = floor(Center + Step) + 0.5;
-	const float2 From = floor(Center - Step) + 0.5;
-	const float After = DepthAt(To);
-	const float Before = DepthAt(From);
-	const float3 Forward = After > 0.0 ? ViewAt(To, After) - Here : float3(1e9, 1e9, 1e9);
-	const float3 Back = Before > 0.0 ? Here - ViewAt(From, Before) : float3(1e9, 1e9, 1e9);
-	return abs(Forward.z) < abs(Back.z) ? Forward : Back;
-}
-
 // The share of the sun hidden from a point, averaged over six texels of the map each way for a soft edge.
 float ShadowAt(float3 Point)
 {
@@ -211,33 +199,18 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 	{
 		const float2 Pixel = floor(Center) + 0.5;
 		const float3 Here = ViewAt(Pixel, Depth);
-		// A character is a flat picture with no surface to work out: it is lit as standing to the sun.
-		float3 Normal = Sun;
-		if (!bSprite)
-		{
-			const float Reach = max(Unit, 1.0);
-			Normal = normalize(cross(Tangent(Center, float2(Reach, 0.0), Here), Tangent(Center, float2(0.0, Reach), Here)));
-			// Towards the camera.
-			Normal = dot(Normal, Here) > 0.0 ? -Normal : Normal;
-		}
 		const float Sharp = 1.0 - 0.5 * saturate(Soft * DofStrength);
 		const bool bSunny = dot(Sun, Sun) > 0.0;
-		// Lifted off its surface the more, the more the surface is turned from the sun.
-		const float Slant = 1.0 - saturate(dot(Normal, Sun));
-		// The game shades a character as a whole by what stands between it and the sun (FieldFrameGeometry.cpp).
-		float Hidden = LightScale > 0.0 && !bSprite ? ShadowAt(Here + Normal * (Bias * (0.5 + 2.0 * Slant))) : 0.0;
-		if (LightScale > 0.0 && !bSprite && bSunny)
-		{
-			// What is turned from the sun is in shade whatever the map says: along its grazing rays the map's texels would speckle.
-			Hidden = max(Hidden, 1.0 - smoothstep(0.0, 0.25, dot(Normal, Sun)));
-		}
+		// No surface's tilt is guessed from the depth: along the ground's polygon edges the guess is wrong and draws them.
+		// The point is lifted towards the sun, so that a surface casting on the map does not shade itself. The game shades a
+		// character as a whole by what stands between it and the sun (FieldFrameGeometry.cpp).
+		float Hidden = LightScale > 0.0 && !bSprite ? ShadowAt(Here + Sun * (2.0 * Bias)) : 0.0;
 		// The characters' shadows and the scenery's are one shade, not one on top of the other.
 		Hidden = max(Hidden, Thrown);
 
 		if (Lighting > 0.0 && bSunny)
 		{
-			// All that leans no more than the ground does is lit alike, so that the land's facets do not show.
-			const float Diffuse = smoothstep(0.0, 0.55, dot(Normal, Sun)) * (1.0 - Hidden);
+			const float Diffuse = 1.0 - Hidden;
 			const float3 Lit = float3(0.82, 0.86, 0.97) + float3(0.40, 0.33, 0.20) * Diffuse;
 			Color *= lerp(float3(1.0, 1.0, 1.0), Lit, Lighting * Sharp);
 		}
@@ -246,24 +219,24 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 
 		if (Shading > 0.0 && !bSprite)
 		{
-			// Ambient occlusion: how much of the sky over the surface nearby things cover, within a few pixels' width of them.
+			// Ambient occlusion: how far the pixel lies behind the line between two neighbours either side of it. The depth
+			// runs straight across a flat surface however it is tilted, so only hollows and feet of walls darken.
 			const float Radius = Unit * 9.0;
 			const float Range = 2.0 * Radius * Here.z / (ProjectionScale.y * float(AreaSize.y * Factor));
-			const float Turn = 6.2831853 * frac(52.9829189 * frac(dot(Position.xy, float2(0.06711056, 0.00583715))));
 			float Covered = 0.0;
-			[unroll] for (int Index = 0; Index < 12; ++Index)
+			[unroll] for (int Index = 0; Index < 6; ++Index)
 			{
-				const float Angle = Turn + 2.39996 * float(Index);
-				const float2 At = floor(Center + float2(cos(Angle), sin(Angle)) * (Radius * sqrt((float(Index) + 0.5) / 12.0))) + 0.5;
-				const float There = DepthAt(At);
-				if (There > 0.0)
+				const float Angle = 0.5235988 * (float(Index) + 0.5);
+				const float2 Step = round(float2(cos(Angle), sin(Angle)) * (Radius * ((Index & 1) != 0 ? 1.0 : 0.55)));
+				const float One = DepthAt(Pixel + Step);
+				const float Other = DepthAt(Pixel - Step);
+				if (One > 0.0 && Other > 0.0)
 				{
-					const float3 Way = ViewAt(At, There) - Here;
-					const float Length = max(length(Way), 1e-4);
-					Covered += saturate(dot(Normal, Way) / Length - 0.3) * saturate(1.0 - Length / Range);
+					const float Hollow = (0.5 * (One + Other) / Depth - 1.0) * Here.z / Range;
+					Covered += saturate((Hollow - 0.1) * 2.5) * saturate(2.0 - Hollow);
 				}
 			}
-			Color *= 1.0 - saturate(Covered * (Shading * 0.35)) * (1.0 - Soft * DofStrength);
+			Color *= 1.0 - saturate(Covered * (Shading * 0.2)) * (1.0 - Soft * DofStrength);
 		}
 
 	}

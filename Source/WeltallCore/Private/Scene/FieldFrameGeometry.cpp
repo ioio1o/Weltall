@@ -264,9 +264,7 @@ namespace Weltall
 			const FFieldCharacterView& Character = Latest.Characters[Latest.Quads[Quad].Character];
 			return !Character.bOnFloor && Character.Clip == ESpriteClip::None;
 		};
-		// Flat surfaces cast too once they stand a character's height above the followed one's feet: roofs, decks.
-		float Ground = std::numeric_limits<float>::max();
-		float Feet = 0.0f;
+		// The followed character's height, which the others' shade is sampled by.
 		float Height = 0.0f;
 		float Nearest = std::numeric_limits<float>::max();
 		for (std::size_t Quad = 0; Quad < Latest.Quads.size(); ++Quad)
@@ -284,7 +282,6 @@ namespace Weltall
 				if (Off < Nearest)
 				{
 					Nearest = Off;
-					Feet = Dot(Origin, Up);
 					Height = 0.0f;
 				}
 				if (Off == Nearest)
@@ -293,19 +290,6 @@ namespace Weltall
 				}
 			}
 		}
-		if (Height > 0.0f)
-		{
-			Ground = Feet + Height;
-		}
-		// Whether a triangle casts: ground lying flat only receives.
-		const auto Casts = [&](uint32 A, uint32 B, uint32 C)
-		{
-			const FFloat3 From = ViewOf(CornerAt(A));
-			const FFloat3 To = ViewOf(CornerAt(B));
-			const FFloat3 Third = ViewOf(CornerAt(C));
-			const FFloat3 Across = Cross(To - From, Third - From).Normalized();
-			return std::fabs(Dot(Across, Up)) <= 0.8f || std::min({Dot(From, Up), Dot(To, Up), Dot(Third, Up)}) >= Ground;
-		};
 		const auto AddRun = [&Draw](uint32 First, EFieldPass Pass)
 		{
 			const uint32 Count = static_cast<uint32>(Draw.ShadowOrder.size()) - First;
@@ -331,10 +315,7 @@ namespace Weltall
 			const uint32 First = static_cast<uint32>(Draw.ShadowOrder.size());
 			for (uint32 At = FirstOf; At + 2 < FirstOf + Mesh.CornerCount(Polygon); At += 3)
 			{
-				if (Casts(At, At + 1, At + 2))
-				{
-					Draw.ShadowOrder.insert(Draw.ShadowOrder.end(), {At, At + 1, At + 2});
-				}
+				Draw.ShadowOrder.insert(Draw.ShadowOrder.end(), {At, At + 1, At + 2});
 			}
 			// One run holds the scenery's polygons on end.
 			if (!Draw.ShadowRuns.empty() && Draw.ShadowRuns.back().FirstVertex + Draw.ShadowRuns.back().VertexCount == First)
@@ -364,7 +345,7 @@ namespace Weltall
 				}
 				const FFieldScenePolygonState& State = Polygon < Mesh.Polygons() ? Mesh.States()[Polygon] : Draw.DynamicPolygons[Polygon - Mesh.Polygons()];
 				// Characters are shadowed below; effects cast nothing.
-				if ((State.Flags & FieldPolygonFlags::Sprite) == 0 && Casts(Draw.Order[At], Draw.Order[At + 1], Draw.Order[At + 2]))
+				if ((State.Flags & FieldPolygonFlags::Sprite) == 0)
 				{
 					Draw.ShadowOrder.insert(Draw.ShadowOrder.end(), {Draw.Order[At], Draw.Order[At + 1], Draw.Order[At + 2]});
 				}
