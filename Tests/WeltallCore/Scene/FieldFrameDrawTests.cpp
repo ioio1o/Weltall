@@ -181,3 +181,47 @@ TEST_CASE("A field's scenery is drawn from a pack's pictures of its surfaces onc
 	CHECK_FALSE(Surfaces.Follow(nullptr, Test.Scene, false, Vram, Now += 1.0));
 	CHECK_FALSE(Surfaces.Follow(nullptr, Test.Scene, true, Vram, Now += 1.0));
 }
+
+TEST_CASE("A field's shadow lists stay within what is drawn, and do not build up from frame to frame", "[Scene]")
+{
+	Testing::FSceneTestFrame Test;
+	Test.AddSprite(-40, -20);
+	Test.AddPart(0);
+	Test.AddPart(32);
+	Test.Evaluate();
+	const FFieldSceneMesh Mesh(Test.Scene);
+	FFieldRenderOptions Options;
+	Options.ShadowShade = 1.0f;
+	FFieldSceneDraw Draw;
+	const auto Build = [&]() { BuildFieldFrameDraw(Test.Scene, Test.Frame, nullptr, 1.0f, Mesh, Options, Draw); };
+
+	Build();
+	REQUIRE(Draw.bDepthBuffer);
+	// Two parts of two triangles each: on the ground, and standing for the shadow map.
+	CHECK(Draw.GroundOrder.size() == 12);
+	CHECK(Draw.ShadowOrder.size() >= 12);
+	CHECK(Draw.Colors.size() == Mesh.Polygons() + Draw.DynamicPolygons.size());
+	std::size_t Covered = 0;
+	for (const FFieldDrawRun& Run : Draw.ShadowRuns)
+	{
+		CHECK(Run.FirstVertex == Covered);
+		Covered += Run.VertexCount;
+	}
+	CHECK(Covered == Draw.ShadowOrder.size());
+	for (const std::vector<uint32>* List : {&Draw.ShadowOrder, &Draw.GroundOrder})
+	{
+		for (const uint32 Index : *List)
+		{
+			REQUIRE(Index < Mesh.Corners() + Draw.DynamicCorners.size());
+		}
+	}
+	const std::size_t Shadows = Draw.ShadowOrder.size();
+	const std::size_t Corners = Draw.DynamicCorners.size();
+
+	Build();
+	CHECK((Draw.ShadowOrder.size() == Shadows && Draw.GroundOrder.size() == 12 && Draw.DynamicCorners.size() == Corners));
+
+	Options.ShadowShade = 0.0f;
+	Build();
+	CHECK((Draw.ShadowOrder.empty() && Draw.ShadowRuns.empty() && Draw.GroundOrder.empty()));
+}

@@ -275,7 +275,8 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 		Color = 1.0 - (1.0 - saturate(Color)) * (1.0 - Ray);
 	}
 
-	const float2 Out = Uv - 0.5;
-	Color *= 1.0 - 0.55 * Vignette * dot(Out, Out);
+	// The middle is left alone and the darkness gathers towards the corners: 0 at the centre, 1 at an edge's middle.
+	const float Out = length((Uv - 0.5) * 2.0);
+	Color *= 1.0 - saturate(0.5 * Vignette * smoothstep(0.5, 1.4, Out));
 	return float4(saturate(Color), 1.0);
 }
