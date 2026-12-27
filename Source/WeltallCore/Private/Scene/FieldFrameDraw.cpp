@@ -257,6 +257,7 @@ namespace Weltall
 		Draw.bGearsDrawn = false;
 		Draw.ShadowOrder.clear();
 		Draw.ShadowRuns.clear();
+		Draw.ShadowSceneryRuns = 0;
 		Draw.PictureStretch.bStaged = false;
 		const FMdlColor& Background = Latest.Background;
 		// The GPU clears the screen in 15-bit colour: a texel of the same colour meets the background exactly.

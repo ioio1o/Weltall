@@ -11,10 +11,12 @@
 SDL_PIXEL_TEXTURE(float4, Scene, 0);
 SDL_PIXEL_TEXTURE(float4, SceneDepth, 1);
 SDL_PIXEL_TEXTURE(float4, GlowMap, 2);
-// The scene's depth as the sun's camera sees it.
+// The scenery's depth as the sun's camera sees it.
 SDL_PIXEL_TEXTURE(float4, ShadowMap, 3);
 // The characters alone, at their true depths.
 SDL_PIXEL_TEXTURE(float4, SpriteDepth, 4);
+// The characters' as the sun's camera sees them.
+SDL_PIXEL_TEXTURE(float4, CasterMap, 5);
 
 cbuffer FHd2dParameters : register(b0, space3)
 {
@@ -99,7 +101,7 @@ float3 Tangent(float2 Center, float2 Step, float3 Here)
 }
 
 // The share of the sun hidden from a point, blended between the map's texels so that edges are smooth.
-float ShadowAt(float3 Point)
+float ShadowAt(float3 Point, bool bByCharacters)
 {
 	const float4 P = float4(Point, 1.0);
 	const float3 Light = float3(dot(LightRows[0], P), dot(LightRows[1], P), dot(LightRows[2], P));
@@ -120,7 +122,12 @@ float ShadowAt(float3 Point)
 		{
 			const float Across = X == -1 ? 1.0 - Part.x : X == 2 ? Part.x : 1.0;
 			const int2 At = clamp(Base + int2(X, Y), int2(0, 0), int2(2047, 2047));
-			Hidden += ShadowMap.Load(int3(At, 0)).r > Near ? Across * Down : 0.0;
+			float Caster = ShadowMap.Load(int3(At, 0)).r;
+			if (bByCharacters)
+			{
+				Caster = max(Caster, CasterMap.Load(int3(At, 0)).r);
+			}
+			Hidden += Caster > Near ? Across * Down : 0.0;
 		}
 	}
 	return Hidden / 9.0;
@@ -169,20 +176,24 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 		Color = Sum / float(1 + 2 * TapCount);
 	}
 
-	// Characters are flat pictures: shading worked out over them would only flicker, so they keep their own.
-	if (Focus > 0.0 && Depth > 0.0 && !bSprite)
+	if (Focus > 0.0 && Depth > 0.0)
 	{
 		const float2 Pixel = floor(Center) + 0.5;
 		const float3 Here = ViewAt(Pixel, Depth);
-		const float Reach = max(Unit, 1.0);
-		float3 Normal = normalize(cross(Tangent(Center, float2(Reach, 0.0), Here), Tangent(Center, float2(0.0, Reach), Here)));
-		// Towards the camera.
-		Normal = dot(Normal, Here) > 0.0 ? -Normal : Normal;
+		// A character is a flat picture with no surface to work out: it is lit as standing to the sun.
+		float3 Normal = Sun;
+		if (!bSprite)
+		{
+			const float Reach = max(Unit, 1.0);
+			Normal = normalize(cross(Tangent(Center, float2(Reach, 0.0), Here), Tangent(Center, float2(0.0, Reach), Here)));
+			// Towards the camera.
+			Normal = dot(Normal, Here) > 0.0 ? -Normal : Normal;
+		}
 		const float Sharp = 1.0 - 0.5 * saturate(Soft * DofStrength);
 		const bool bSunny = dot(Sun, Sun) > 0.0;
 		// Lifted off its surface the more, the more the surface is turned from the sun.
 		const float Slant = 1.0 - saturate(dot(Normal, Sun));
-		const float Hidden = LightScale > 0.0 ? ShadowAt(Here + Normal * (Bias * (0.5 + 2.0 * Slant))) : 0.0;
+		const float Hidden = LightScale > 0.0 ? ShadowAt(Here + Normal * (Bias * (0.5 + 2.0 * Slant)), !bSprite) : 0.0;
 
 		if (Lighting > 0.0 && bSunny)
 		{
@@ -194,7 +205,7 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 		// Shadows are cooler than what the sun reaches.
 		Color *= lerp(float3(1.0, 1.0, 1.0), float3(0.50, 0.54, 0.70), saturate(Shadows * Hidden * Sharp));
 
-		if (Shading > 0.0)
+		if (Shading > 0.0 && !bSprite)
 		{
 			// Ambient occlusion: how much of the sky over the surface nearby things cover, within a few pixels' width of them.
 			const float Radius = Unit * 9.0;

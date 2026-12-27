@@ -178,6 +178,9 @@ namespace Weltall::Sdl
 		/** The depth of the scene as the sun sees it, what that was drawn with, and how HD-2D reads it. */
 		SDL_GPUTexture* ShadowTarget = nullptr;
 		SdlKit::FKeptTexture Shadow;
+		/** The characters' shadow map, apart so that no character is shaded by its own upright stand-in. */
+		SDL_GPUTexture* CasterTarget = nullptr;
+		SdlKit::FKeptTexture Casters;
 		SdlKit::FStreamBuffer ShadowObjects{SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ};
 		SdlKit::FStreamBuffer ShadowPolygons{SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ};
 		SdlKit::FStreamBuffer ShadowOrder{SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ};
@@ -242,6 +245,7 @@ namespace Weltall::Sdl
 		Ready.GlowTarget = nullptr;
 		Ready.ShadowTarget = nullptr;
 		Ready.SpriteTarget = nullptr;
+		Ready.CasterTarget = nullptr;
 		Ready.View = {};
 		const FFieldSceneDraw& Draw = *Scene.Draw;
 		// Samples cannot be read back as one depth, so the HD-2D look takes the place of multisampling where it reads depth.
@@ -406,7 +410,7 @@ namespace Weltall::Sdl
 		}
 		if (bHd2d)
 		{
-			Passes->Hd2d(Pass, Ready.Picture.Texture.Get(), Ready.bDepthRead ? Ready.DepthTarget : nullptr, Ready.GlowTarget, Ready.ShadowTarget, Ready.SpriteTarget, Ready.Area, Ready.Factor,
+			Passes->Hd2d(Pass, Ready.Picture.Texture.Get(), Ready.bDepthRead ? Ready.DepthTarget : nullptr, Ready.GlowTarget, Ready.ShadowTarget, Ready.CasterTarget, Ready.SpriteTarget, Ready.Area, Ready.Factor,
 				Hd2dStrengths, Ready.View);
 			return;
 		}
@@ -522,11 +526,14 @@ namespace Weltall::Sdl
 		}
 		SDL_GPUTexture* Map = Ready.Shadow.Fit(Device, DepthFormat, ShadowMapSize, ShadowMapSize, SDL_GPU_SAMPLECOUNT_1,
 			SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
-		if (Map == nullptr || !Ready.ShadowObjects.SendList(Device, Copy, Objects) || !Ready.ShadowOrder.SendList(Device, Copy, Draw.ShadowOrder))
+		SDL_GPUTexture* CasterMap = Ready.Casters.Fit(Device, DepthFormat, ShadowMapSize, ShadowMapSize, SDL_GPU_SAMPLECOUNT_1,
+			SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+		if (Map == nullptr || CasterMap == nullptr || !Ready.ShadowObjects.SendList(Device, Copy, Objects) || !Ready.ShadowOrder.SendList(Device, Copy, Draw.ShadowOrder))
 		{
 			return;
 		}
 		Ready.ShadowTarget = Map;
+		Ready.CasterTarget = CasterMap;
 		Ready.View.LightScale = Distance / Half;
 		Ready.View.Bias = 0.012f * Half;
 	}
@@ -541,12 +548,14 @@ namespace Weltall::Sdl
 		if (Ready.ShadowTarget != nullptr)
 		{
 			DrawDepth(Commands, Ready, Ready.ShadowTarget, Ready.ShadowOrder.Get(), Ready.ShadowObjects.Get(),
-				{Ready.View.LightScale, Ready.View.LightScale}, Ready.Draw->ShadowRuns);
+				{Ready.View.LightScale, Ready.View.LightScale}, std::span(Ready.Draw->ShadowRuns).first(Ready.Draw->ShadowSceneryRuns));
+			DrawDepth(Commands, Ready, Ready.CasterTarget, Ready.ShadowOrder.Get(), Ready.ShadowObjects.Get(),
+				{Ready.View.LightScale, Ready.View.LightScale}, std::span(Ready.Draw->ShadowRuns).subspan(Ready.Draw->ShadowSceneryRuns));
 		}
 	}
 
 	void FSceneRenderer::DrawDepth(SDL_GPUCommandBuffer* Commands, const FReadyScene& Ready, SDL_GPUTexture* Target, SDL_GPUBuffer* Order,
-		SDL_GPUBuffer* Objects, FFloat2 ProjectionScale, const std::vector<FFieldDrawRun>& Runs)
+		SDL_GPUBuffer* Objects, FFloat2 ProjectionScale, std::span<const FFieldDrawRun> Runs)
 	{
 		const FSceneMesh& Mesh = static_cast<const FSceneMesh&>(*Ready.Mesh);
 		const FVramTexture& Vram = static_cast<const FVramTexture&>(*Ready.Vram);

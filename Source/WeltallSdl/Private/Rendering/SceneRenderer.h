@@ -67,7 +67,7 @@ namespace Weltall::Sdl
 		void DrawShadow(SDL_GPUCommandBuffer* Commands, const FReadyScene& Ready);
 		/** A depth-only pass of the scene's own shaders over Order's runs, from the camera given by ProjectionScale. */
 		void DrawDepth(SDL_GPUCommandBuffer* Commands, const FReadyScene& Ready, SDL_GPUTexture* Target, SDL_GPUBuffer* Order,
-			SDL_GPUBuffer* Objects, FFloat2 ProjectionScale, const std::vector<FFieldDrawRun>& Runs);
+			SDL_GPUBuffer* Objects, FFloat2 ProjectionScale, std::span<const FFieldDrawRun> Runs);
 		/** The runs [First, End) of a scene, whose own target is Area of the pass's. */
 		void DrawRuns(const SdlKit::FRenderPass& Pass, const FReadyScene& Ready, const FDisplayRect& Area, const FDisplayRect& Scissor, int32 First, int32 End, bool bDepth);
 		/** The pipeline of a draw's states, made the first time it is asked for; null when it cannot be. */

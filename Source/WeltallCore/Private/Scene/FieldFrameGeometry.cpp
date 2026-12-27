@@ -292,6 +292,7 @@ namespace Weltall
 				Draw.ShadowRuns.push_back(Cast);
 			}
 		}
+		Draw.ShadowSceneryRuns = Draw.ShadowRuns.size();
 		// The characters: the sprite's width across the sun's way, its height straight up from its feet.
 		FFloat3 Side = Cross(Up, Draw.Sun).Normalized();
 		Side = Side.X < 0.0f ? Side * -1.0f : Side;
