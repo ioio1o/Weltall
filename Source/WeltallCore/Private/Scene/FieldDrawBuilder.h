@@ -171,10 +171,11 @@ namespace Weltall
 	 * The sun's shadows, once the drawing order is made. Lists the scenery that casts into the shadow map: all of it but
 	 * the flat ground, which only receives, so that uneven land does not shade itself. And draws each standing
 	 * character's shadow on its floor, from the quads at FirstCorner and FirstPolygon: its sprite stood upright facing
-	 * the sun and laid down along the sun's rays, so that it does not turn with the camera.
+	 * the sun and laid down along the sun's rays, so that it does not turn with the camera. The scenery casts whole, the
+	 * faces the camera cannot see too. A character in its shadow is darkened by Shade as one, through its quads' colours.
 	 */
-	void AddFieldShadowCasters(const FFieldFrame& Latest, const FFieldSceneMesh& Mesh, std::size_t FirstCorner,
-		std::size_t FirstPolygon, FFieldSceneDraw& Draw);
+	void AddFieldShadowCasters(const FFieldScene& Scene, const FFieldFrame& Latest, const FFieldSceneMesh& Mesh, float Shade,
+		std::size_t FirstCorner, std::size_t FirstPolygon, FFieldSceneDraw& Draw);
 
 	/**
 	 * The panorama's packets as dynamic corners far behind everything the field draws, where they cover

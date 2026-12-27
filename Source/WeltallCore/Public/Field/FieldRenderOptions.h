@@ -119,8 +119,8 @@ namespace Weltall
 		EBattleFlashes BattleFlashes = EBattleFlashes::Original;
 		ECompassPlacement Compass = ECompassPlacement::Wide;
 
-		/** Whether the draw lists what casts the sun's shadows. Set from HD-2D's choice. */
-		bool bShadowCasters = false;
+		/** How dark the sun's shadows are, 1 the effect as designed, 0 none. Set from HD-2D's choice. */
+		float ShadowShade = 0.0f;
 
 		bool operator==(const FFieldRenderOptions&) const = default;
 	};

@@ -100,7 +100,7 @@ float3 Tangent(float2 Center, float2 Step, float3 Here)
 	return abs(Forward.z) < abs(Back.z) ? Forward : Back;
 }
 
-// The share of the sun hidden from a point, blended between the map's texels so that edges are smooth.
+// The share of the sun hidden from a point, averaged over six texels of the map each way for a soft edge.
 float ShadowAt(float3 Point)
 {
 	const float4 P = float4(Point, 1.0);
@@ -110,22 +110,22 @@ float ShadowAt(float3 Point)
 	{
 		return 0.0;
 	}
-	const float2 Texel = Uv * 2048.0 - 0.5;
+	const float2 Texel = Uv * 1024.0 - 0.5;
 	const int2 Base = int2(floor(Texel));
 	const float2 Part = Texel - floor(Texel);
 	const float Near = 1.0 / max(Light.z - Bias, 1.0);
 	float Hidden = 0.0;
-	[unroll] for (int Y = -1; Y <= 2; ++Y)
+	[unroll] for (int Y = -2; Y <= 3; ++Y)
 	{
-		const float Down = Y == -1 ? 1.0 - Part.y : Y == 2 ? Part.y : 1.0;
-		[unroll] for (int X = -1; X <= 2; ++X)
+		const float Down = Y == -2 ? 1.0 - Part.y : Y == 3 ? Part.y : 1.0;
+		[unroll] for (int X = -2; X <= 3; ++X)
 		{
-			const float Across = X == -1 ? 1.0 - Part.x : X == 2 ? Part.x : 1.0;
-			const int2 At = clamp(Base + int2(X, Y), int2(0, 0), int2(2047, 2047));
+			const float Across = X == -2 ? 1.0 - Part.x : X == 3 ? Part.x : 1.0;
+			const int2 At = clamp(Base + int2(X, Y), int2(0, 0), int2(1023, 1023));
 			Hidden += ShadowMap.Load(int3(At, 0)).r > Near ? Across * Down : 0.0;
 		}
 	}
-	return Hidden / 9.0;
+	return Hidden / 25.0;
 }
 
 // Whether the pixel At shows a character, and the depth it then truly has: the scene's stands at its ordering-table entry.
@@ -138,7 +138,7 @@ bool IsSprite(float2 At, inout float Depth)
 	const int2 Last = AreaSize * Factor - int2(1, 1);
 	const float True = SpriteDepth.Load(int3(clamp(int2(At), int2(0, 0), Last), 0)).r;
 	// Something well in front of the character covers it.
-	if (True <= 0.0 || Depth > True * 1.08)
+	if (True <= 0.0 || Depth > True * 1.25)
 	{
 		return false;
 	}
@@ -190,7 +190,8 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 		const bool bSunny = dot(Sun, Sun) > 0.0;
 		// Lifted off its surface the more, the more the surface is turned from the sun.
 		const float Slant = 1.0 - saturate(dot(Normal, Sun));
-		const float Hidden = LightScale > 0.0 ? ShadowAt(Here + Normal * (Bias * (0.5 + 2.0 * Slant))) : 0.0;
+		// The game shades a character as a whole by what stands between it and the sun (FieldFrameGeometry.cpp).
+		const float Hidden = LightScale > 0.0 && !bSprite ? ShadowAt(Here + Normal * (Bias * (0.5 + 2.0 * Slant))) : 0.0;
 
 		if (Lighting > 0.0 && bSunny)
 		{

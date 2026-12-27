@@ -386,9 +386,9 @@ namespace Weltall
 				FFieldScreenWave::WideColumns, -FFieldScreenWave::WideMargin, Alpha, Draw.WideWaveGrid);
 			Build(Order.subspan(Waved));
 		}
-		if (Options.bShadowCasters && Draw.bDepthBuffer && !Draw.bWave && !Draw.PictureStretch.bStaged)
+		if (Options.ShadowShade > 0.0f && Draw.bDepthBuffer && !Draw.bWave && !Draw.PictureStretch.bStaged)
 		{
-			AddFieldShadowCasters(Latest, Mesh, CharacterCorner, CharacterPolygon, Draw);
+			AddFieldShadowCasters(Scene, Latest, Mesh, Options.ShadowShade, CharacterCorner, CharacterPolygon, Draw);
 		}
 		return Before != nullptr;
 	}

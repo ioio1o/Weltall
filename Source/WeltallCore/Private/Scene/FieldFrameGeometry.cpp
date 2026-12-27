@@ -237,8 +237,8 @@ namespace Weltall
 		Frames.Finish();
 	}
 
-	void AddFieldShadowCasters(const FFieldFrame& Latest, const FFieldSceneMesh& Mesh, std::size_t FirstCorner,
-		std::size_t FirstPolygon, FFieldSceneDraw& Draw)
+	void AddFieldShadowCasters(const FFieldScene& Scene, const FFieldFrame& Latest, const FFieldSceneMesh& Mesh, float Shade,
+		std::size_t FirstCorner, std::size_t FirstPolygon, FFieldSceneDraw& Draw)
 	{
 		const FFloat3 Up = Draw.FloorUp;
 		if (Up.IsZero() || Draw.Sun.IsZero())
@@ -297,7 +297,56 @@ namespace Weltall
 		{
 			Ground = Feet + Height;
 		}
-		// The scenery, run by run as it is drawn, less what is flat on the screen, painted shadows and see-through texels.
+		// Whether a triangle casts: ground lying flat only receives.
+		const auto Casts = [&](uint32 A, uint32 B, uint32 C)
+		{
+			const FFloat3 From = ViewOf(CornerAt(A));
+			const FFloat3 To = ViewOf(CornerAt(B));
+			const FFloat3 Third = ViewOf(CornerAt(C));
+			const FFloat3 Across = Cross(To - From, Third - From).Normalized();
+			return std::fabs(Dot(Across, Up)) <= 0.8f || std::min({Dot(From, Up), Dot(To, Up), Dot(Third, Up)}) >= Ground;
+		};
+		const auto AddRun = [&Draw](uint32 First, EFieldPass Pass)
+		{
+			const uint32 Count = static_cast<uint32>(Draw.ShadowOrder.size()) - First;
+			if (Count > 0)
+			{
+				Draw.ShadowRuns.push_back({First, Count, static_cast<uint8>(Pass)});
+			}
+		};
+		// The map's models whole, from the mesh: what the camera sees of them is all the drawing order holds, and a
+		// wall turned away from it casts as well. See-through, hidden and painted backgrounds cast nothing.
+		const uint32 Scenery = static_cast<uint32>(Scene.Polygons.size());
+		for (uint32 Polygon = 0; Polygon < Scenery; ++Polygon)
+		{
+			const FFieldScenePolygon& Source = Scene.Polygons[Polygon];
+			const FFieldSceneObject& Object = Scene.Objects[Source.Object];
+			if (Object.bHidden || Object.bBackground || Object.bPicture || Scene.PrimitiveOf(Source).IsSemiTransparent())
+			{
+				continue;
+			}
+			// A model whose vertices or texels changed is drawn from corners of its own.
+			const bool bRedirected = Polygon < Draw.Redirects.size() && Draw.Redirects[Polygon] != FFieldSceneDraw::NoRedirect;
+			const uint32 FirstOf = bRedirected ? Mesh.Corners() + Draw.Redirects[Polygon] : Mesh.FirstCorner(Polygon);
+			const uint32 First = static_cast<uint32>(Draw.ShadowOrder.size());
+			for (uint32 At = FirstOf; At + 2 < FirstOf + Mesh.CornerCount(Polygon); At += 3)
+			{
+				if (Casts(At, At + 1, At + 2))
+				{
+					Draw.ShadowOrder.insert(Draw.ShadowOrder.end(), {At, At + 1, At + 2});
+				}
+			}
+			// One run holds the scenery's polygons on end.
+			if (!Draw.ShadowRuns.empty() && Draw.ShadowRuns.back().FirstVertex + Draw.ShadowRuns.back().VertexCount == First)
+			{
+				Draw.ShadowRuns.back().VertexCount += static_cast<uint32>(Draw.ShadowOrder.size()) - First;
+			}
+			else
+			{
+				AddRun(First, EFieldPass::Opaque);
+			}
+		}
+		// The gears and the children's models, run by run as they are drawn.
 		for (const FFieldDrawRun& Run : Draw.Runs)
 		{
 			if (Run.Depth == EFieldRunDepth::None || Run.Depth == EFieldRunDepth::OutsideMask || Run.Depth == EFieldRunDepth::PushedBack
@@ -308,32 +357,108 @@ namespace Weltall
 			const uint32 First = static_cast<uint32>(Draw.ShadowOrder.size());
 			for (uint32 At = Run.FirstVertex; At + 2 < Run.FirstVertex + Run.VertexCount; At += 3)
 			{
-				const FFieldSceneCorner& A = CornerAt(Draw.Order[At]);
-				const uint32 Polygon = A.Polygon;
+				const uint32 Polygon = CornerAt(Draw.Order[At]).Polygon;
+				if (Polygon < Scenery)
+				{
+					continue;
+				}
 				const FFieldScenePolygonState& State = Polygon < Mesh.Polygons() ? Mesh.States()[Polygon] : Draw.DynamicPolygons[Polygon - Mesh.Polygons()];
-				// Characters are listed upright below; effects cast nothing.
-				if ((State.Flags & FieldPolygonFlags::Sprite) != 0)
+				// Characters are shadowed below; effects cast nothing.
+				if ((State.Flags & FieldPolygonFlags::Sprite) == 0 && Casts(Draw.Order[At], Draw.Order[At + 1], Draw.Order[At + 2]))
 				{
-					continue;
+					Draw.ShadowOrder.insert(Draw.ShadowOrder.end(), {Draw.Order[At], Draw.Order[At + 1], Draw.Order[At + 2]});
 				}
-				const FFloat3 From = ViewOf(A);
-				const FFloat3 Across = Cross(ViewOf(CornerAt(Draw.Order[At + 1])) - From, ViewOf(CornerAt(Draw.Order[At + 2])) - From).Normalized();
-				if (std::fabs(Dot(Across, Up)) > 0.8f
-					&& std::min({Dot(From, Up), Dot(ViewOf(CornerAt(Draw.Order[At + 1])), Up), Dot(ViewOf(CornerAt(Draw.Order[At + 2])), Up)}) < Ground)
-				{
-					continue;
-				}
-				Draw.ShadowOrder.insert(Draw.ShadowOrder.end(), {Draw.Order[At], Draw.Order[At + 1], Draw.Order[At + 2]});
 			}
-			const uint32 Count = static_cast<uint32>(Draw.ShadowOrder.size()) - First;
-			if (Count > 0)
-			{
-				FFieldDrawRun Cast = Run;
-				Cast.FirstVertex = First;
-				Cast.VertexCount = Count;
-				Draw.ShadowRuns.push_back(Cast);
-			}
+			AddRun(First, static_cast<EFieldPass>(Run.Pass));
 		}
+
+		// How much of each standing character the casters hide from the sun. Worked out here for the sprite as a whole,
+		// it is the same whatever the camera does, and no pixel of it comes and goes.
+		const FFloat3 Across = Cross(Up, Draw.Sun).Normalized();
+		const FFloat3 Aloft = Cross(Draw.Sun, Across);
+		const auto Seen = [&](const FFloat3& Point) { return FFloat3(Dot(Point, Across), Dot(Point, Aloft), Dot(Point, Draw.Sun)); };
+		std::vector<FFloat3> Casters;
+		Casters.reserve(Draw.ShadowOrder.size());
+		for (const uint32 Index : Draw.ShadowOrder)
+		{
+			Casters.push_back(Seen(ViewOf(CornerAt(Index))));
+		}
+		const auto Hidden = [&Casters](const FFloat3& Point, float Beyond)
+		{
+			for (std::size_t At = 0; At + 2 < Casters.size(); At += 3)
+			{
+				const FFloat3& A = Casters[At];
+				const FFloat3& B = Casters[At + 1];
+				const FFloat3& C = Casters[At + 2];
+				if (std::max({A.X, B.X, C.X}) < Point.X || std::min({A.X, B.X, C.X}) > Point.X
+					|| std::max({A.Y, B.Y, C.Y}) < Point.Y || std::min({A.Y, B.Y, C.Y}) > Point.Y)
+				{
+					continue;
+				}
+				const float Area = (B.X - A.X) * (C.Y - A.Y) - (C.X - A.X) * (B.Y - A.Y);
+				if (std::fabs(Area) < 1e-3f)
+				{
+					continue;
+				}
+				const float U = ((Point.X - A.X) * (C.Y - A.Y) - (C.X - A.X) * (Point.Y - A.Y)) / Area;
+				const float V = ((B.X - A.X) * (Point.Y - A.Y) - (Point.X - A.X) * (B.Y - A.Y)) / Area;
+				// Towards the sun from the point, and past what it stands against.
+				if (U >= 0.0f && V >= 0.0f && U + V <= 1.0f && A.Z + U * (B.Z - A.Z) + V * (C.Z - A.Z) > Point.Z + Beyond)
+				{
+					return true;
+				}
+			}
+			return false;
+		};
+		std::vector<float> Shaded(Latest.Characters.size(), -1.0f);
+		for (std::size_t Quad = 0; Quad < Latest.Quads.size() && Height > 0.0f; ++Quad)
+		{
+			const std::size_t Character = Latest.Quads[Quad].Character;
+			if (Latest.Characters[Character].bOnFloor)
+			{
+				continue;
+			}
+			if (Shaded[Character] < 0.0f)
+			{
+				const std::size_t Row = 3 * static_cast<std::size_t>(Draw.DynamicCorners[FirstCorner + Quad * QuadCornerCount].Object);
+				const FFloat3 Origin(Draw.Objects[Row].W, Draw.Objects[Row + 1].W, Draw.Objects[Row + 2].W);
+				int32 Count = 0;
+				for (const float Up3 : {0.2f, 0.5f, 0.8f})
+				{
+					for (const float Side3 : {-0.2f, 0.0f, 0.2f})
+					{
+						Count += Hidden(Seen(Origin + Up * (Up3 * Height) + Across * (Side3 * Height)), 0.1f * Height) ? 1 : 0;
+					}
+				}
+				Shaded[Character] = static_cast<float>(Count) / 9.0f;
+			}
+			const float Dark = Shaded[Character];
+			if (Dark <= 0.0f)
+			{
+				continue;
+			}
+			FFieldScenePolygonState& State = Draw.DynamicPolygons[FirstPolygon + Quad];
+			FSceneColors& Colors = Draw.Colors[Mesh.Polygons() + FirstPolygon + Quad];
+			// A raw sprite draws its texels alone: it takes the neutral colour, then shaded.
+			const bool bRaw = (State.Flags & FieldPolygonFlags::Raw) != 0;
+			State.Flags &= ~FieldPolygonFlags::Raw;
+			// As the ground's shading does: the sun gone, and what is left cooler.
+			const float Darken[3] = {1.0f - Dark * (1.0f - 0.82f * (1.0f - 0.5f * Shade)), 1.0f - Dark * (1.0f - 0.85f * (1.0f - 0.46f * Shade)),
+				1.0f - Dark * (1.0f - 0.91f * (1.0f - 0.3f * Shade))};
+			const auto Darkened = [&Darken, bRaw](uint32 Color)
+			{
+				uint32 Out = Color & 0xFF000000;
+				for (int32 Channel = 0; Channel < 3; ++Channel)
+				{
+					const uint32 Value = bRaw ? 0x80u : (Color >> (8 * Channel)) & 0xFF;
+					Out |= static_cast<uint32>(static_cast<float>(Value) * std::max(Darken[Channel], 0.0f)) << (8 * Channel);
+				}
+				return Out;
+			};
+			Colors = FSceneColors(Darkened(Colors.Corners[0]), Darkened(Colors.Corners[1]), Darkened(Colors.Corners[2]),
+				Darkened(Colors.Corners[3]));
+		}
+
 		// The characters' shadows: the sprite's width across the sun's way, each point of its height carried down its ray.
 		const float Rise = Dot(Up, Draw.Sun);
 		if (Rise < 0.2f)
@@ -345,7 +470,8 @@ namespace Weltall
 		const uint32 First = static_cast<uint32>(Draw.Order.size());
 		for (std::size_t Quad = 0; Quad < Latest.Quads.size(); ++Quad)
 		{
-			if (!Stands(Quad))
+			// One standing in shade throws no shadow of its own onto ground already dark.
+			if (!Stands(Quad) || Shaded[Latest.Quads[Quad].Character] > 0.75f)
 			{
 				continue;
 			}

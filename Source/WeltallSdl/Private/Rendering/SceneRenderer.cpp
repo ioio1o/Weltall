@@ -416,7 +416,7 @@ namespace Weltall::Sdl
 
 	namespace
 	{
-		constexpr int32 ShadowMapSize = 2048;
+		constexpr int32 ShadowMapSize = 1024;
 	}
 
 	void FSceneRenderer::PrepareShadow(SDL_GPUCopyPass* Copy, FReadyScene& Ready, const FDisplayRect& Area)
@@ -533,7 +533,7 @@ namespace Weltall::Sdl
 		}
 		Ready.ShadowTarget = Map;
 		Ready.View.LightScale = Distance / Half;
-		Ready.View.Bias = 0.004f * Half;
+		Ready.View.Bias = 0.006f * Half;
 	}
 
 	void FSceneRenderer::DrawShadow(SDL_GPUCommandBuffer* Commands, const FReadyScene& Ready)

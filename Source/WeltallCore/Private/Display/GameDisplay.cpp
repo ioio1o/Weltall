@@ -22,7 +22,7 @@ namespace Weltall
 		FFieldRenderOptions RenderOptions(const FPlayerSettings& Settings)
 		{
 			FFieldRenderOptions Options = Settings.Field;
-			Options.bShadowCasters = Settings.Display.bHd2d && Settings.Display.Shadows != EEffectLevel::Off;
+			Options.ShadowShade = Settings.Display.bHd2d ? 0.25f * static_cast<float>(Settings.Display.Shadows) : 0.0f;
 			return Options;
 		}
 	}
