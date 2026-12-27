@@ -175,6 +175,9 @@ namespace Weltall::Sdl
 		/** The HD-2D light spill of the picture, an eighth its size on screen; null when there is none. */
 		SDL_GPUTexture* GlowTarget = nullptr;
 		SdlKit::FKeptTexture Glow;
+		/** The HD-2D ambient occlusion of the scene, half its size on screen; null when there is none. */
+		SDL_GPUTexture* OcclusionTarget = nullptr;
+		SdlKit::FKeptTexture Occlusion;
 		/** The depth of the scene as the sun sees it, what that was drawn with, and how HD-2D reads it. */
 		SDL_GPUTexture* ShadowTarget = nullptr;
 		SdlKit::FKeptTexture Shadow;
@@ -244,6 +247,7 @@ namespace Weltall::Sdl
 		Ready.DepthTarget = nullptr;
 		Ready.bDepthRead = false;
 		Ready.GlowTarget = nullptr;
+		Ready.OcclusionTarget = nullptr;
 		Ready.ShadowTarget = nullptr;
 		Ready.SpriteTarget = nullptr;
 		Ready.GroundTarget = nullptr;
@@ -299,6 +303,10 @@ namespace Weltall::Sdl
 		if (bHd2d && Hd2dStrengths.Light > 0.0f)
 		{
 			Ready.GlowTarget = Ready.Glow.Fit(Device, Format, std::max(1, Area.Width / 8), std::max(1, Area.Height / 8), SDL_GPU_SAMPLECOUNT_1, PictureUsage);
+		}
+		if (bHd2d && Ready.bDepthRead && Hd2dStrengths.Shading > 0.0f)
+		{
+			Ready.OcclusionTarget = Ready.Occlusion.Fit(Device, FPicturePasses::OcclusionFormat, std::max(1, Area.Width / 2), std::max(1, Area.Height / 2), SDL_GPU_SAMPLECOUNT_1, PictureUsage);
 		}
 		if (bHd2d && Ready.bDepthRead)
 		{
@@ -388,6 +396,16 @@ namespace Weltall::Sdl
 		{
 			DrawShadow(Commands, Ready);
 		}
+		// After the characters' own depths are drawn, which it reads.
+		if (Ready.OcclusionTarget != nullptr)
+		{
+			SDL_GPUColorTargetInfo Color{};
+			Color.texture = Ready.OcclusionTarget;
+			Color.load_op = SDL_GPU_LOADOP_DONT_CARE;
+			Color.store_op = SDL_GPU_STOREOP_STORE;
+			const SdlKit::FRenderPass Pass(Commands, Color, std::max(1, Ready.Area.Width / 2), std::max(1, Ready.Area.Height / 2));
+			Passes->Hd2dOcclusion(Pass, Ready.DepthTarget, Ready.SpriteTarget, Ready.Width, Ready.Height, Ready.View);
+		}
 		if (Ready.GlowTarget != nullptr)
 		{
 			SDL_GPUColorTargetInfo Color{};
@@ -412,7 +430,7 @@ namespace Weltall::Sdl
 		}
 		if (bHd2d)
 		{
-			Passes->Hd2d(Pass, Ready.Picture.Texture.Get(), Ready.bDepthRead ? Ready.DepthTarget : nullptr, Ready.GlowTarget, Ready.ShadowTarget, Ready.SpriteTarget, Ready.GroundTarget, Ready.Area, Ready.Factor,
+			Passes->Hd2d(Pass, Ready.Picture.Texture.Get(), Ready.bDepthRead ? Ready.DepthTarget : nullptr, Ready.GlowTarget, Ready.OcclusionTarget, Ready.ShadowTarget, Ready.SpriteTarget, Ready.GroundTarget, Ready.Area, Ready.Factor,
 				Hd2dStrengths, Ready.View);
 			return;
 		}

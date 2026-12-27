@@ -41,7 +41,7 @@ sdlkit_shader(WeltallSdlFrontend "${SHADERS}/FieldScene.hlsl" MainVS vs FIELD_SC
 sdlkit_shader(WeltallSdlFrontend "${SHADERS}/FieldScene.hlsl" MainPS ps FIELD_SCENE_PIXEL)
 sdlkit_shader(WeltallSdlFrontend "${SHADERS}/FieldScene.hlsl" MainMultisampledPS ps FIELD_SCENE_PIXEL PER_SAMPLE_TEXELS)
 sdlkit_shader(WeltallSdlFrontend "${SHADERS}/TextureUpscale.hlsl" DoublePS ps)
-foreach(SHADER ScreenDrawList ScreenMovie FieldPicture SceneResolve Fill PictureStretch ScreenBlur BattlingTrails FieldScreenUnits TouchControls Hd2d Hd2dGlow)
+foreach(SHADER ScreenDrawList ScreenMovie FieldPicture SceneResolve Fill PictureStretch ScreenBlur BattlingTrails FieldScreenUnits TouchControls Hd2d Hd2dGlow Hd2dOcclusion)
 	sdlkit_shader(WeltallSdlFrontend "${SHADERS}/${SHADER}.hlsl" MainPS ps)
 endforeach()
 foreach(STEP Guide KeepColour Diagonals Rest Edges Blur Warp Display)

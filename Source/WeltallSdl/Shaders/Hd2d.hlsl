@@ -17,6 +17,8 @@ SDL_PIXEL_TEXTURE(float4, ShadowMap, 3);
 SDL_PIXEL_TEXTURE(float4, SpriteDepth, 4);
 // The characters' shadows as they lie on the ground, seen from the camera.
 SDL_PIXEL_TEXTURE(float4, GroundDepth, 5);
+// Ambient occlusion and the depth it was found at (Hd2dOcclusion.hlsl).
+SDL_PIXEL_TEXTURE(float4, OcclusionMap, 6);
 
 cbuffer FHd2dParameters : register(b0, space3)
 {
@@ -141,6 +143,33 @@ float GroundShade(float2 At, float Unit)
 	return Sum / 36.0;
 }
 
+// The occlusion around the place Uv of the area, averaged over the 4 x 4 block its samples are spread over. What lies at
+// another depth barely counts.
+float OcclusionAt(float2 Uv, float Depth)
+{
+	uint Width, Height;
+	OcclusionMap.GetDimensions(Width, Height);
+	const int2 Last = int2(int(Width), int(Height)) - int2(1, 1);
+	const float2 Texel = Uv * float2(float(Width), float(Height)) - 0.5;
+	const int2 Base = int2(floor(Texel));
+	const float2 Part = Texel - floor(Texel);
+	float Sum = 0.0;
+	float Weights = 0.0;
+	[unroll] for (int Y = -1; Y <= 3; ++Y)
+	{
+		const float Down = Y == -1 ? 1.0 - Part.y : Y == 3 ? Part.y : 1.0;
+		[unroll] for (int X = -1; X <= 3; ++X)
+		{
+			const float Across = X == -1 ? 1.0 - Part.x : X == 3 ? Part.x : 1.0;
+			const float2 Found = OcclusionMap.Load(int3(clamp(Base + int2(X, Y), int2(0, 0), Last), 0)).rg;
+			const float Weight = Across * Down * max(saturate(1.0 - 20.0 * abs(Found.g / Depth - 1.0)), 0.001);
+			Sum += Found.r * Weight;
+			Weights += Weight;
+		}
+	}
+	return Sum / max(Weights, 0.000001);
+}
+
 // Whether the pixel At shows a character, and the depth it then truly has: the scene's stands at its ordering-table entry.
 bool IsSprite(float2 At, inout float Depth)
 {
@@ -214,26 +243,8 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 
 		if (Shading > 0.0 && !bSprite)
 		{
-			// Ambient occlusion: how far the pixel lies behind the line between two neighbours either side of it. The depth
-			// runs straight across a flat surface however it is tilted, so only hollows and feet of walls darken.
-			const float Radius = Unit * 9.0;
-			const float Range = 2.0 * Radius * Here.z / (ProjectionScale.y * float(AreaSize.y * Factor));
-			float Covered = 0.0;
-			[unroll] for (int Index = 0; Index < 6; ++Index)
-			{
-				const float Angle = 0.5235988 * (float(Index) + 0.5);
-				const float2 Step = round(float2(cos(Angle), sin(Angle)) * (Radius * ((Index & 1) != 0 ? 1.0 : 0.55)));
-				const float One = DepthAt(Pixel + Step);
-				const float Other = DepthAt(Pixel - Step);
-				if (One > 0.0 && Other > 0.0)
-				{
-					const float Hollow = (0.5 * (One + Other) / Depth - 1.0) * Here.z / Range;
-					Covered += saturate((Hollow - 0.1) * 2.5) * saturate(2.0 - Hollow);
-				}
-			}
-			Color *= 1.0 - saturate(Covered * (Shading * 0.2)) * (1.0 - Soft * DofStrength);
+			Color *= 1.0 - saturate(OcclusionAt(Uv, Depth) * (Shading * 0.45)) * (1.0 - Soft * DofStrength);
 		}
-
 	}
 	if (Focus > 0.0 && Depth > 0.0)
 	{

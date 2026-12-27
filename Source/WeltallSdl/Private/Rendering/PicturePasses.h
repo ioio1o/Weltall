@@ -52,20 +52,26 @@ namespace Weltall::Sdl
 	class FPicturePasses
 	{
 	public:
+		/** The format of what Hd2dOcclusion draws into: the occlusion and the depth it was found at. */
+		static constexpr SDL_GPUTextureFormat OcclusionFormat = SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT;
+
 		/** Null when its shaders or pipelines cannot be made (SDL_GetError says why). Common must outlive it. */
 		static std::unique_ptr<FPicturePasses> Create(SDL_GPUDevice* Device, SDL_GPUTextureFormat TargetFormat, const SdlKit::FGpuCommon& Common);
 
 		/** Source, whose first pixel lies at (OriginX, OriginY) of the target, each pixel the mean of Factor x Factor of its own. */
 		void Copy(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, const FDisplayRect& Area, int32 OriginX, int32 OriginY, int32 Factor = 1) const;
 
-		/** Copy, with the HD-2D look (Hd2d.hlsl). Depth is Source's, or null where it cannot be read; Glow, what Hd2dGlow made of Source, or null. */
-		void Hd2d(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, SDL_GPUTexture* Depth, SDL_GPUTexture* Glow, SDL_GPUTexture* ShadowMap, SDL_GPUTexture* Sprites,
+		/** Copy, with the HD-2D look (Hd2d.hlsl). Depth is Source's, or null where it cannot be read; Glow, what Hd2dGlow made of Source, or null; Occlusion, what Hd2dOcclusion made, or null. */
+		void Hd2d(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, SDL_GPUTexture* Depth, SDL_GPUTexture* Glow, SDL_GPUTexture* Occlusion, SDL_GPUTexture* ShadowMap, SDL_GPUTexture* Sprites,
 			SDL_GPUTexture* Ground,
 			const FDisplayRect& Area,
 			int32 Factor, const FHd2dStrengths& Strengths, const FHd2dView& View) const;
 
 		/** The light the bright warm parts of Source (Width x Height) cast around them, over the whole of a small target (Hd2dGlow.hlsl). */
 		void Hd2dGlow(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, SDL_GPUTexture* Depth, int32 Width, int32 Height) const;
+
+		/** The ambient occlusion of a scene of Width x Height, over the whole of a smaller target (Hd2dOcclusion.hlsl). Sprites may be null. */
+		void Hd2dOcclusion(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Depth, SDL_GPUTexture* Sprites, int32 Width, int32 Height, const FHd2dView& View) const;
 
 		/** The whole of Source stretched over Area, each pixel the nearest of its own (PictureStretch.hlsl). */
 		void Stretch(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, const FDisplayRect& Area) const;
@@ -85,6 +91,7 @@ namespace Weltall::Sdl
 		SdlKit::FGpuPipeline CopyPipeline;
 		SdlKit::FGpuPipeline Hd2dPipeline;
 		SdlKit::FGpuPipeline GlowPipeline;
+		SdlKit::FGpuPipeline OcclusionPipeline;
 		SdlKit::FGpuPipeline StretchPipeline;
 		SdlKit::FGpuPipeline FillPipeline;
 		SdlKit::FGpuPipeline BlurPipeline;
