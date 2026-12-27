@@ -4,6 +4,7 @@
 #include "Scene/SpriteFrameDraw.h"
 
 #include <algorithm>
+#include <limits>
 #include <cstdlib>
 
 namespace Weltall
@@ -256,6 +257,46 @@ namespace Weltall
 				Rows[1].X * At.X + Rows[1].Y * At.Y + Rows[1].Z * At.Z + Rows[1].W,
 				Rows[2].X * At.X + Rows[2].Y * At.Y + Rows[2].Z * At.Z + Rows[2].W);
 		};
+		constexpr std::size_t QuadCornerCount = std::size(QuadTriangleCorners);
+		const auto Stands = [&Latest](std::size_t Quad)
+		{
+			// What lies flat already, and what water hides the feet of, casts none.
+			const FFieldCharacterView& Character = Latest.Characters[Latest.Quads[Quad].Character];
+			return !Character.bOnFloor && Character.Clip == ESpriteClip::None;
+		};
+		// Flat surfaces cast too once they stand a character's height above the followed one's feet: roofs, decks.
+		float Ground = std::numeric_limits<float>::max();
+		float Feet = 0.0f;
+		float Height = 0.0f;
+		float Nearest = std::numeric_limits<float>::max();
+		for (std::size_t Quad = 0; Quad < Latest.Quads.size(); ++Quad)
+		{
+			if (!Stands(Quad))
+			{
+				continue;
+			}
+			for (std::size_t Corner = 0; Corner < QuadCornerCount; ++Corner)
+			{
+				const FFieldSceneCorner& At = Draw.DynamicCorners[FirstCorner + Quad * QuadCornerCount + Corner];
+				const std::size_t Row = 3 * static_cast<std::size_t>(At.Object);
+				const FFloat3 Origin(Draw.Objects[Row].W, Draw.Objects[Row + 1].W, Draw.Objects[Row + 2].W);
+				const float Off = std::fabs(Origin.Z - Draw.SunFocus);
+				if (Off < Nearest)
+				{
+					Nearest = Off;
+					Feet = Dot(Origin, Up);
+					Height = 0.0f;
+				}
+				if (Off == Nearest)
+				{
+					Height = std::max(Height, -At.Position.Y);
+				}
+			}
+		}
+		if (Height > 0.0f)
+		{
+			Ground = Feet + Height;
+		}
 		// The scenery, run by run as it is drawn, less what is flat on the screen, painted shadows and see-through texels.
 		for (const FFieldDrawRun& Run : Draw.Runs)
 		{
@@ -277,7 +318,8 @@ namespace Weltall
 				}
 				const FFloat3 From = ViewOf(A);
 				const FFloat3 Across = Cross(ViewOf(CornerAt(Draw.Order[At + 1])) - From, ViewOf(CornerAt(Draw.Order[At + 2])) - From).Normalized();
-				if (std::fabs(Dot(Across, Up)) > 0.8f)
+				if (std::fabs(Dot(Across, Up)) > 0.8f
+					&& std::min({Dot(From, Up), Dot(ViewOf(CornerAt(Draw.Order[At + 1])), Up), Dot(ViewOf(CornerAt(Draw.Order[At + 2])), Up)}) < Ground)
 				{
 					continue;
 				}
@@ -292,17 +334,18 @@ namespace Weltall
 				Draw.ShadowRuns.push_back(Cast);
 			}
 		}
-		Draw.ShadowSceneryRuns = Draw.ShadowRuns.size();
-		// The characters: the sprite's width across the sun's way, its height straight up from its feet.
+		// The characters' shadows: the sprite's width across the sun's way, each point of its height carried down its ray.
+		const float Rise = Dot(Up, Draw.Sun);
+		if (Rise < 0.2f)
+		{
+			return;
+		}
 		FFloat3 Side = Cross(Up, Draw.Sun).Normalized();
 		Side = Side.X < 0.0f ? Side * -1.0f : Side;
-		const uint32 First = static_cast<uint32>(Draw.ShadowOrder.size());
-		constexpr std::size_t QuadCornerCount = std::size(QuadTriangleCorners);
+		const uint32 First = static_cast<uint32>(Draw.Order.size());
 		for (std::size_t Quad = 0; Quad < Latest.Quads.size(); ++Quad)
 		{
-			const FFieldCharacterView& Character = Latest.Characters[Latest.Quads[Quad].Character];
-			// What lies flat already, and what water hides the feet of, casts none.
-			if (Character.bOnFloor || Character.Clip != ESpriteClip::None)
+			if (!Stands(Quad))
 			{
 				continue;
 			}
@@ -311,23 +354,23 @@ namespace Weltall
 			{
 				// A standing character's corners are counted from its feet, by a matrix of its own that only moves them.
 				FFieldSceneCorner Out = Draw.DynamicCorners[FirstCorner + Quad * QuadCornerCount + Corner];
-				const std::size_t Row = 3 * static_cast<std::size_t>(Out.Object);
-				const FFloat3 Feet(Draw.Objects[Row].W, Draw.Objects[Row + 1].W, Draw.Objects[Row + 2].W);
-				Out.Position = Feet + Side * Out.Position.X - Up * Out.Position.Y;
-				Out.Object = Mesh.ViewSpaceObject();
+				const float High = -Out.Position.Y;
+				Out.Position = Side * Out.Position.X + (Up - Draw.Sun * (1.0f / Rise)) * High;
 				Out.Polygon = Polygon;
-				Draw.ShadowOrder.push_back(Mesh.Corners() + static_cast<uint32>(Draw.DynamicCorners.size()));
+				Draw.Order.push_back(Mesh.Corners() + static_cast<uint32>(Draw.DynamicCorners.size()));
 				Draw.DynamicCorners.push_back(Out);
 			}
 			FFieldScenePolygonState State = Draw.DynamicPolygons[FirstPolygon + Quad];
 			State.Flags = FieldPolygonFlags::Sprite;
 			Draw.DynamicPolygons.push_back(State);
+			// Black: its texels only give its shape.
 			Draw.Colors.emplace_back(0u, 0u, 0u, 0u);
 		}
-		const uint32 Count = static_cast<uint32>(Draw.ShadowOrder.size()) - First;
+		const uint32 Count = static_cast<uint32>(Draw.Order.size()) - First;
 		if (Count > 0)
 		{
-			Draw.ShadowRuns.push_back({First, Count, static_cast<uint8>(EFieldPass::PlainTexels)});
+			// Over the drawn scene, where the depth keeps them on the floor and off the characters.
+			Draw.Runs.push_back({First, Count, static_cast<uint8>(EFieldPass::BlendAll), EBlendMode::Average, EFieldRunDepth::OutsideMask, false});
 		}
 	}
 

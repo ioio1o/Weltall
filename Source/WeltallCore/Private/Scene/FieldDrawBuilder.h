@@ -168,9 +168,10 @@ namespace Weltall
 		FFieldSceneDraw& Draw);
 
 	/**
-	 * Lists what casts the sun's shadows, once the drawing order is made: the scenery that stands (ground lies flat and
-	 * only receives, so that uneven land does not shade itself), and each standing character stood upright facing the
-	 * sun, from the quads at FirstCorner and FirstPolygon, so that its shadow does not turn with the camera.
+	 * The sun's shadows, once the drawing order is made. Lists the scenery that casts into the shadow map: all of it but
+	 * the flat ground, which only receives, so that uneven land does not shade itself. And draws each standing
+	 * character's shadow on its floor, from the quads at FirstCorner and FirstPolygon: its sprite stood upright facing
+	 * the sun and laid down along the sun's rays, so that it does not turn with the camera.
 	 */
 	void AddFieldShadowCasters(const FFieldFrame& Latest, const FFieldSceneMesh& Mesh, std::size_t FirstCorner,
 		std::size_t FirstPolygon, FFieldSceneDraw& Draw);

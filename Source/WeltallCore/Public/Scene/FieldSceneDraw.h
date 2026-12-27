@@ -349,8 +349,6 @@ namespace Weltall
 		/** What casts shadows: corners in threes, and the runs of them by the pass that draws their texels. */
 		std::vector<uint32> ShadowOrder;
 		std::vector<FFieldDrawRun> ShadowRuns;
-		/** How many of ShadowRuns are the scenery's; the characters' follow. */
-		std::size_t ShadowSceneryRuns = 0;
 		/**
 		 * What gives a point of the view drawn (its x, y, z and 1) the depth it had in the tick's own, which the sprites'
 		 * ordering-table entries count in: its z, until the view moves on from the tick's.

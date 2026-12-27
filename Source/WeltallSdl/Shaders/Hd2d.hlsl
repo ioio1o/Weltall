@@ -15,8 +15,6 @@ SDL_PIXEL_TEXTURE(float4, GlowMap, 2);
 SDL_PIXEL_TEXTURE(float4, ShadowMap, 3);
 // The characters alone, at their true depths.
 SDL_PIXEL_TEXTURE(float4, SpriteDepth, 4);
-// The characters' as the sun's camera sees them.
-SDL_PIXEL_TEXTURE(float4, CasterMap, 5);
 
 cbuffer FHd2dParameters : register(b0, space3)
 {
@@ -103,7 +101,7 @@ float3 Tangent(float2 Center, float2 Step, float3 Here)
 }
 
 // The share of the sun hidden from a point, blended between the map's texels so that edges are smooth.
-float ShadowAt(float3 Point, bool bByCharacters)
+float ShadowAt(float3 Point)
 {
 	const float4 P = float4(Point, 1.0);
 	const float3 Light = float3(dot(LightRows[0], P), dot(LightRows[1], P), dot(LightRows[2], P));
@@ -124,12 +122,7 @@ float ShadowAt(float3 Point, bool bByCharacters)
 		{
 			const float Across = X == -1 ? 1.0 - Part.x : X == 2 ? Part.x : 1.0;
 			const int2 At = clamp(Base + int2(X, Y), int2(0, 0), int2(2047, 2047));
-			float Caster = ShadowMap.Load(int3(At, 0)).r;
-			if (bByCharacters)
-			{
-				Caster = max(Caster, CasterMap.Load(int3(At, 0)).r);
-			}
-			Hidden += Caster > Near ? Across * Down : 0.0;
+			Hidden += ShadowMap.Load(int3(At, 0)).r > Near ? Across * Down : 0.0;
 		}
 	}
 	return Hidden / 9.0;
@@ -197,7 +190,7 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 		const bool bSunny = dot(Sun, Sun) > 0.0;
 		// Lifted off its surface the more, the more the surface is turned from the sun.
 		const float Slant = 1.0 - saturate(dot(Normal, Sun));
-		const float Hidden = LightScale > 0.0 ? ShadowAt(Here + Normal * (Bias * (0.5 + 2.0 * Slant)), !bSprite) : 0.0;
+		const float Hidden = LightScale > 0.0 ? ShadowAt(Here + Normal * (Bias * (0.5 + 2.0 * Slant))) : 0.0;
 
 		if (Lighting > 0.0 && bSunny)
 		{

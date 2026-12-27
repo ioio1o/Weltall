@@ -58,8 +58,7 @@ namespace Weltall::Sdl
 		void Copy(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, const FDisplayRect& Area, int32 OriginX, int32 OriginY, int32 Factor = 1) const;
 
 		/** Copy, with the HD-2D look (Hd2d.hlsl). Depth is Source's, or null where it cannot be read; Glow, what Hd2dGlow made of Source, or null. */
-		void Hd2d(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, SDL_GPUTexture* Depth, SDL_GPUTexture* Glow, SDL_GPUTexture* ShadowMap, SDL_GPUTexture* CasterMap,
-			SDL_GPUTexture* Sprites,
+		void Hd2d(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, SDL_GPUTexture* Depth, SDL_GPUTexture* Glow, SDL_GPUTexture* ShadowMap, SDL_GPUTexture* Sprites,
 			const FDisplayRect& Area,
 			int32 Factor, const FHd2dStrengths& Strengths, const FHd2dView& View) const;
 

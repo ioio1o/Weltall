@@ -178,9 +178,6 @@ namespace Weltall::Sdl
 		/** The depth of the scene as the sun sees it, what that was drawn with, and how HD-2D reads it. */
 		SDL_GPUTexture* ShadowTarget = nullptr;
 		SdlKit::FKeptTexture Shadow;
-		/** The characters' shadow map, apart so that no character is shaded by its own upright stand-in. */
-		SDL_GPUTexture* CasterTarget = nullptr;
-		SdlKit::FKeptTexture Casters;
 		SdlKit::FStreamBuffer ShadowObjects{SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ};
 		SdlKit::FStreamBuffer ShadowPolygons{SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ};
 		SdlKit::FStreamBuffer ShadowOrder{SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ};
@@ -245,7 +242,6 @@ namespace Weltall::Sdl
 		Ready.GlowTarget = nullptr;
 		Ready.ShadowTarget = nullptr;
 		Ready.SpriteTarget = nullptr;
-		Ready.CasterTarget = nullptr;
 		Ready.View = {};
 		const FFieldSceneDraw& Draw = *Scene.Draw;
 		// Samples cannot be read back as one depth, so the HD-2D look takes the place of multisampling where it reads depth.
@@ -411,7 +407,7 @@ namespace Weltall::Sdl
 		}
 		if (bHd2d)
 		{
-			Passes->Hd2d(Pass, Ready.Picture.Texture.Get(), Ready.bDepthRead ? Ready.DepthTarget : nullptr, Ready.GlowTarget, Ready.ShadowTarget, Ready.CasterTarget, Ready.SpriteTarget, Ready.Area, Ready.Factor,
+			Passes->Hd2d(Pass, Ready.Picture.Texture.Get(), Ready.bDepthRead ? Ready.DepthTarget : nullptr, Ready.GlowTarget, Ready.ShadowTarget, Ready.SpriteTarget, Ready.Area, Ready.Factor,
 				Hd2dStrengths, Ready.View);
 			return;
 		}
@@ -449,11 +445,14 @@ namespace Weltall::Sdl
 				return;
 			}
 		}
-		// Sprites stand at their ordering-table entries' depths for the camera; these passes see them where they are.
-		std::vector<FFieldScenePolygonState> Polygons = Draw.DynamicPolygons;
+		// These passes' own polygons, the mesh's and then the frame's, read as one list: sprites stand where they are, not at
+		// their ordering-table entries' depths, and nothing is left out for facing away, or walls would cast no shadow.
+		const std::span<const FFieldScenePolygonState> States = static_cast<const FSceneMesh&>(*Ready.Mesh).Mesh().States();
+		std::vector<FFieldScenePolygonState> Polygons(States.begin(), States.end());
+		Polygons.insert(Polygons.end(), Draw.DynamicPolygons.begin(), Draw.DynamicPolygons.end());
 		for (FFieldScenePolygonState& Polygon : Polygons)
 		{
-			Polygon.Flags &= (1u << FieldPolygonFlags::EntryShift) - 1;
+			Polygon.Flags &= ((1u << FieldPolygonFlags::EntryShift) - 1) & ~FieldPolygonFlags::OneSided;
 		}
 		if (!Ready.ShadowPolygons.SendList(Device, Copy, Polygons))
 		{
@@ -472,7 +471,8 @@ namespace Weltall::Sdl
 				continue;
 			}
 			const FFieldScenePolygonState& State = Draw.DynamicPolygons[Corner.Polygon - MeshPolygons];
-			if ((State.Flags & FieldPolygonFlags::Sprite) != 0)
+			// A standing character's own quads stand at an entry; its shadow on the floor does not.
+			if ((State.Flags & FieldPolygonFlags::Sprite) != 0 && State.Flags >> FieldPolygonFlags::EntryShift != 0)
 			{
 				Characters.insert(Characters.end(), {MeshCorners + At, MeshCorners + At + 1, MeshCorners + At + 2});
 			}
@@ -527,16 +527,13 @@ namespace Weltall::Sdl
 		}
 		SDL_GPUTexture* Map = Ready.Shadow.Fit(Device, DepthFormat, ShadowMapSize, ShadowMapSize, SDL_GPU_SAMPLECOUNT_1,
 			SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
-		SDL_GPUTexture* CasterMap = Ready.Casters.Fit(Device, DepthFormat, ShadowMapSize, ShadowMapSize, SDL_GPU_SAMPLECOUNT_1,
-			SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
-		if (Map == nullptr || CasterMap == nullptr || !Ready.ShadowObjects.SendList(Device, Copy, Objects) || !Ready.ShadowOrder.SendList(Device, Copy, Draw.ShadowOrder))
+		if (Map == nullptr || !Ready.ShadowObjects.SendList(Device, Copy, Objects) || !Ready.ShadowOrder.SendList(Device, Copy, Draw.ShadowOrder))
 		{
 			return;
 		}
 		Ready.ShadowTarget = Map;
-		Ready.CasterTarget = CasterMap;
 		Ready.View.LightScale = Distance / Half;
-		Ready.View.Bias = 0.012f * Half;
+		Ready.View.Bias = 0.004f * Half;
 	}
 
 	void FSceneRenderer::DrawShadow(SDL_GPUCommandBuffer* Commands, const FReadyScene& Ready)
@@ -549,9 +546,7 @@ namespace Weltall::Sdl
 		if (Ready.ShadowTarget != nullptr)
 		{
 			DrawDepth(Commands, Ready, Ready.ShadowTarget, Ready.ShadowOrder.Get(), Ready.ShadowObjects.Get(),
-				{Ready.View.LightScale, Ready.View.LightScale}, std::span(Ready.Draw->ShadowRuns).first(Ready.Draw->ShadowSceneryRuns));
-			DrawDepth(Commands, Ready, Ready.CasterTarget, Ready.ShadowOrder.Get(), Ready.ShadowObjects.Get(),
-				{Ready.View.LightScale, Ready.View.LightScale}, std::span(Ready.Draw->ShadowRuns).subspan(Ready.Draw->ShadowSceneryRuns));
+				{Ready.View.LightScale, Ready.View.LightScale}, Ready.Draw->ShadowRuns);
 		}
 	}
 
@@ -588,9 +583,10 @@ namespace Weltall::Sdl
 		FVertexParameters VertexParameters;
 		VertexParameters.ProjectionScale = ProjectionScale;
 		VertexParameters.StaticCorners = Mesh.Mesh().Corners();
-		VertexParameters.StaticPolygons = Mesh.Mesh().Polygons();
+		// No static polygons: ShadowPolygons holds them all.
+		VertexParameters.StaticPolygons = 0;
 		FPixelParameters PixelParameters;
-		PixelParameters.StaticPolygons = VertexParameters.StaticPolygons;
+		PixelParameters.StaticPolygons = 0;
 		// Only the shape counts: the nearest texel will do.
 		PixelParameters.Filter = static_cast<uint32>(EFieldTextureFilter::Nearest);
 		PixelParameters.SpriteFilter = PixelParameters.Filter;
