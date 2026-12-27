@@ -257,6 +257,7 @@ namespace Weltall
 		Draw.bGearsDrawn = false;
 		Draw.ShadowOrder.clear();
 		Draw.ShadowRuns.clear();
+		Draw.GroundOrder.clear();
 		Draw.PictureStretch.bStaged = false;
 		const FMdlColor& Background = Latest.Background;
 		// The GPU clears the screen in 15-bit colour: a texel of the same colour meets the background exactly.
@@ -308,9 +309,11 @@ namespace Weltall
 		const std::array<float, 3> Origin = Views.Between.Place({static_cast<float>(WorldToView.T[0]), static_cast<float>(WorldToView.T[1]),
 			static_cast<float>(WorldToView.T[2])});
 		Draw.SunAnchor = FFloat3(Origin);
+		Draw.SunUp = Draw.FloorUp;
 		if (Before != nullptr)
 		{
 			Draw.Sun = Turned(Draw.Sun);
+			Draw.SunUp = Turned(Draw.SunUp);
 		}
 		const std::vector<FFieldObjectView>& Objects = Latest.Scenery.Objects;
 		const bool bObjectsPair = Before != nullptr && Before->Scenery.Objects.size() == Objects.size() && Before->SceneryWorld.size() == Objects.size();

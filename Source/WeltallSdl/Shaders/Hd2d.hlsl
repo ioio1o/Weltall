@@ -15,6 +15,8 @@ SDL_PIXEL_TEXTURE(float4, GlowMap, 2);
 SDL_PIXEL_TEXTURE(float4, ShadowMap, 3);
 // The characters alone, at their true depths.
 SDL_PIXEL_TEXTURE(float4, SpriteDepth, 4);
+// The characters' shadows as they lie on the ground, seen from the camera.
+SDL_PIXEL_TEXTURE(float4, GroundDepth, 5);
 
 cbuffer FHd2dParameters : register(b0, space3)
 {
@@ -43,6 +45,7 @@ cbuffer FHd2dParameters : register(b0, space3)
 	float4 LightRows[3];
 	// The depth in focus where the game knows it, else 0.
 	float GivenFocus;
+	float HasGround;
 };
 
 static const int TapCount = 8;
@@ -128,6 +131,30 @@ float ShadowAt(float3 Point)
 	return Hidden / 25.0;
 }
 
+// How much of the pixel At a character's shadow covers, its edge softened. Depth is the pixel's: 0 on a painted floor.
+float GroundShade(float2 At, float Depth, float Unit)
+{
+	if (HasGround == 0.0)
+	{
+		return 0.0;
+	}
+	const int2 Last = AreaSize * Factor - int2(1, 1);
+	static const float Weight[4] = {1.0, 2.0, 2.0, 1.0};
+	float Sum = 0.0;
+	[unroll] for (int Y = 0; Y < 4; ++Y)
+	{
+		[unroll] for (int X = 0; X < 4; ++X)
+		{
+			const float2 Tap = At + (float2(float(X), float(Y)) - 1.5) * (Unit * 1.2);
+			const float There = GroundDepth.Load(int3(clamp(int2(Tap), int2(0, 0), Last), 0)).r;
+			// Not on what stands well before the ground the shadow lies on, nor on what lies far beyond it.
+			const bool bOn = There > 0.0 && (Depth <= 0.0 || (Depth < There * 1.15 && Depth > There * 0.85));
+			Sum += bOn ? Weight[X] * Weight[Y] : 0.0;
+		}
+	}
+	return Sum / 36.0;
+}
+
 // Whether the pixel At shows a character, and the depth it then truly has: the scene's stands at its ordering-table entry.
 bool IsSprite(float2 At, inout float Depth)
 {
@@ -173,6 +200,13 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 		Color = Sum / float(1 + 2 * TapCount);
 	}
 
+	const float Thrown = bSprite ? 0.0 : GroundShade(Center, Depth, Unit);
+	// A painted floor has no surface to light: the shadow alone falls on it.
+	if (Depth <= 0.0)
+	{
+		Color *= lerp(float3(1.0, 1.0, 1.0), float3(0.50, 0.54, 0.70), saturate(Shadows * Thrown));
+	}
+
 	if (Focus > 0.0 && Depth > 0.0)
 	{
 		const float2 Pixel = floor(Center) + 0.5;
@@ -191,7 +225,14 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 		// Lifted off its surface the more, the more the surface is turned from the sun.
 		const float Slant = 1.0 - saturate(dot(Normal, Sun));
 		// The game shades a character as a whole by what stands between it and the sun (FieldFrameGeometry.cpp).
-		const float Hidden = LightScale > 0.0 && !bSprite ? ShadowAt(Here + Normal * (Bias * (0.5 + 2.0 * Slant))) : 0.0;
+		float Hidden = LightScale > 0.0 && !bSprite ? ShadowAt(Here + Normal * (Bias * (0.5 + 2.0 * Slant))) : 0.0;
+		if (LightScale > 0.0 && !bSprite && bSunny)
+		{
+			// What is turned from the sun is in shade whatever the map says: along its grazing rays the map's texels would speckle.
+			Hidden = max(Hidden, 1.0 - smoothstep(0.0, 0.25, dot(Normal, Sun)));
+		}
+		// The characters' shadows and the scenery's are one shade, not one on top of the other.
+		Hidden = max(Hidden, Thrown);
 
 		if (Lighting > 0.0 && bSunny)
 		{

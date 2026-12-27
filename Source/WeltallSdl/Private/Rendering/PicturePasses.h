@@ -44,7 +44,8 @@ namespace Weltall::Sdl
 		float LightRows[3][4] = {};
 		/** The depth in focus as the depth buffer holds depths, 0 where the pixels must say. */
 		float FocusDepth = 0.0f;
-		float Padding[3] = {};
+		float HasGround = 0.0f;
+		float Padding[2] = {};
 	};
 
 	/** What is drawn over a rectangle of a target of one format, pixel by pixel: pictures already drawn, and colours. */
@@ -59,6 +60,7 @@ namespace Weltall::Sdl
 
 		/** Copy, with the HD-2D look (Hd2d.hlsl). Depth is Source's, or null where it cannot be read; Glow, what Hd2dGlow made of Source, or null. */
 		void Hd2d(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, SDL_GPUTexture* Depth, SDL_GPUTexture* Glow, SDL_GPUTexture* ShadowMap, SDL_GPUTexture* Sprites,
+			SDL_GPUTexture* Ground,
 			const FDisplayRect& Area,
 			int32 Factor, const FHd2dStrengths& Strengths, const FHd2dView& View) const;
 

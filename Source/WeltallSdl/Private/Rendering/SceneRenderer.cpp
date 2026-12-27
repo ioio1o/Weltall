@@ -186,6 +186,10 @@ namespace Weltall::Sdl
 		SdlKit::FKeptTexture Sprites;
 		SdlKit::FStreamBuffer SpriteOrder{SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ};
 		std::vector<FFieldDrawRun> SpriteRuns;
+		SDL_GPUTexture* GroundTarget = nullptr;
+		SdlKit::FKeptTexture Ground;
+		SdlKit::FStreamBuffer GroundOrder{SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ};
+		std::vector<FFieldDrawRun> GroundRuns;
 		FHd2dView View;
 	};
 
@@ -242,6 +246,7 @@ namespace Weltall::Sdl
 		Ready.GlowTarget = nullptr;
 		Ready.ShadowTarget = nullptr;
 		Ready.SpriteTarget = nullptr;
+		Ready.GroundTarget = nullptr;
 		Ready.View = {};
 		const FFieldSceneDraw& Draw = *Scene.Draw;
 		// Samples cannot be read back as one depth, so the HD-2D look takes the place of multisampling where it reads depth.
@@ -379,7 +384,7 @@ namespace Weltall::Sdl
 			}
 			Runs(ColorInto(Picture, nullptr, false), Draw.WaveRuns, RunCount);
 		}
-		if (Ready.ShadowTarget != nullptr || Ready.SpriteTarget != nullptr)
+		if (Ready.ShadowTarget != nullptr || Ready.SpriteTarget != nullptr || Ready.GroundTarget != nullptr)
 		{
 			DrawShadow(Commands, Ready);
 		}
@@ -407,7 +412,7 @@ namespace Weltall::Sdl
 		}
 		if (bHd2d)
 		{
-			Passes->Hd2d(Pass, Ready.Picture.Texture.Get(), Ready.bDepthRead ? Ready.DepthTarget : nullptr, Ready.GlowTarget, Ready.ShadowTarget, Ready.SpriteTarget, Ready.Area, Ready.Factor,
+			Passes->Hd2d(Pass, Ready.Picture.Texture.Get(), Ready.bDepthRead ? Ready.DepthTarget : nullptr, Ready.GlowTarget, Ready.ShadowTarget, Ready.SpriteTarget, Ready.GroundTarget, Ready.Area, Ready.Factor,
 				Hd2dStrengths, Ready.View);
 			return;
 		}
@@ -484,6 +489,13 @@ namespace Weltall::Sdl
 				SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
 		}
 
+		if (Hd2dStrengths.Shadows > 0.0f && !Draw.GroundOrder.empty() && Ready.GroundOrder.SendList(Device, Copy, Draw.GroundOrder))
+		{
+			Ready.GroundRuns = {{0, static_cast<uint32>(Draw.GroundOrder.size()), static_cast<uint8>(EFieldPass::PlainTexels)}};
+			Ready.GroundTarget = Ready.Ground.Fit(Device, DepthFormat, Area.Width * Ready.Factor, Area.Height * Ready.Factor, SDL_GPU_SAMPLECOUNT_1,
+				SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+		}
+
 		const float Focus = Draw.SunFocus;
 		if (Hd2dStrengths.Shadows <= 0.0f || Draw.ShadowRuns.empty() || Focus <= 0.0f)
 		{
@@ -491,13 +503,18 @@ namespace Weltall::Sdl
 		}
 		// Half the width of the ground the map covers, in steps, so that its texels do not change size as the camera moves.
 		const float Wanted = 1.6f * Focus / std::max(Ready.View.ProjectionScale[0], 0.1f);
-		const float Half = std::pow(1.3f, std::ceil(std::log(Wanted) / std::log(1.3f)));
+		// Kept until what is wanted leaves it well behind: at a step's edge the map would otherwise change size from frame to frame.
+		if (Wanted > ShadowHalf || Wanted < ShadowHalf / 1.6f)
+		{
+			ShadowHalf = std::pow(1.3f, std::ceil(std::log(Wanted) / std::log(1.3f)));
+		}
+		const float Half = ShadowHalf;
 		const float Distance = 8.0f * Half;
 		const auto Dot = [](const FFloat3& A, const FFloat3& B) { return A.X * B.X + A.Y * B.Y + A.Z * B.Z; };
 		const auto Cross = [](const FFloat3& A, const FFloat3& B) { return FFloat3(A.Y * B.Z - A.Z * B.Y, A.Z * B.X - A.X * B.Z, A.X * B.Y - A.Y * B.X); };
 		// The sun's camera: x right, y down, z ahead, as the view's.
 		const FFloat3 Forward = Draw.Sun * -1.0f;
-		const FFloat3 Right = Cross(Draw.FloorUp * -1.0f, Forward).Normalized();
+		const FFloat3 Right = Cross(Draw.SunUp * -1.0f, Forward).Normalized();
 		const FFloat3 Down = Cross(Forward, Right);
 		FFloat3 Eye = FFloat3(0.0f, 0.0f, Focus) - Forward * Distance;
 		// The world's origin falls on a texel's corner wherever the camera is, so that shadows' edges do not crawl.
@@ -542,6 +559,11 @@ namespace Weltall::Sdl
 		{
 			DrawDepth(Commands, Ready, Ready.SpriteTarget, Ready.SpriteOrder.Get(), Ready.Objects.Get(),
 				{Ready.View.ProjectionScale[0], Ready.View.ProjectionScale[1]}, Ready.SpriteRuns);
+		}
+		if (Ready.GroundTarget != nullptr)
+		{
+			DrawDepth(Commands, Ready, Ready.GroundTarget, Ready.GroundOrder.Get(), Ready.Objects.Get(),
+				{Ready.View.ProjectionScale[0], Ready.View.ProjectionScale[1]}, Ready.GroundRuns);
 		}
 		if (Ready.ShadowTarget != nullptr)
 		{

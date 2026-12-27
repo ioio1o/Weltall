@@ -383,13 +383,31 @@ namespace Weltall
 		{
 			Casters.push_back(Seen(ViewOf(CornerAt(Index))));
 		}
-		const auto Hidden = [&Casters](const FFloat3& Point, float Beyond)
+		// The casters about a character, the only ones its samples need trying against.
+		std::vector<FFloat3> Near;
+		const auto Gather = [&Casters, &Near](const FFloat3& Middle, float Reach)
 		{
+			Near.clear();
 			for (std::size_t At = 0; At + 2 < Casters.size(); At += 3)
 			{
 				const FFloat3& A = Casters[At];
 				const FFloat3& B = Casters[At + 1];
 				const FFloat3& C = Casters[At + 2];
+				if (std::max({A.X, B.X, C.X}) >= Middle.X - Reach && std::min({A.X, B.X, C.X}) <= Middle.X + Reach
+					&& std::max({A.Y, B.Y, C.Y}) >= Middle.Y - Reach && std::min({A.Y, B.Y, C.Y}) <= Middle.Y + Reach
+					&& std::max({A.Z, B.Z, C.Z}) >= Middle.Z - Reach)
+				{
+					Near.insert(Near.end(), {A, B, C});
+				}
+			}
+		};
+		const auto Hidden = [&Near](const FFloat3& Point, float Beyond)
+		{
+			for (std::size_t At = 0; At + 2 < Near.size(); At += 3)
+			{
+				const FFloat3& A = Near[At];
+				const FFloat3& B = Near[At + 1];
+				const FFloat3& C = Near[At + 2];
 				if (std::max({A.X, B.X, C.X}) < Point.X || std::min({A.X, B.X, C.X}) > Point.X
 					|| std::max({A.Y, B.Y, C.Y}) < Point.Y || std::min({A.Y, B.Y, C.Y}) > Point.Y)
 				{
@@ -422,15 +440,19 @@ namespace Weltall
 			{
 				const std::size_t Row = 3 * static_cast<std::size_t>(Draw.DynamicCorners[FirstCorner + Quad * QuadCornerCount].Object);
 				const FFloat3 Origin(Draw.Objects[Row].W, Draw.Objects[Row + 1].W, Draw.Objects[Row + 2].W);
+				Gather(Seen(Origin + Up * (0.5f * Height)), Height);
+				// Many points over the sprite, so that its shade changes by little at a time as it crosses an edge.
 				int32 Count = 0;
-				for (const float Up3 : {0.2f, 0.5f, 0.8f})
+				for (int32 High = 0; High < 8; ++High)
 				{
-					for (const float Side3 : {-0.2f, 0.0f, 0.2f})
+					for (int32 Wide = -2; Wide <= 2; ++Wide)
 					{
-						Count += Hidden(Seen(Origin + Up * (Up3 * Height) + Across * (Side3 * Height)), 0.1f * Height) ? 1 : 0;
+						const FFloat3 Point = Origin + Up * ((0.15f + 0.1f * static_cast<float>(High)) * Height)
+							+ Across * (0.1f * static_cast<float>(Wide) * Height);
+						Count += Hidden(Seen(Point), 0.1f * Height) ? 1 : 0;
 					}
 				}
-				Shaded[Character] = static_cast<float>(Count) / 9.0f;
+				Shaded[Character] = static_cast<float>(Count) / 40.0f;
 			}
 			const float Dark = Shaded[Character];
 			if (Dark <= 0.0f)
@@ -467,11 +489,9 @@ namespace Weltall
 		}
 		FFloat3 Side = Cross(Up, Draw.Sun).Normalized();
 		Side = Side.X < 0.0f ? Side * -1.0f : Side;
-		const uint32 First = static_cast<uint32>(Draw.Order.size());
 		for (std::size_t Quad = 0; Quad < Latest.Quads.size(); ++Quad)
 		{
-			// One standing in shade throws no shadow of its own onto ground already dark.
-			if (!Stands(Quad) || Shaded[Latest.Quads[Quad].Character] > 0.75f)
+			if (!Stands(Quad))
 			{
 				continue;
 			}
@@ -483,7 +503,7 @@ namespace Weltall
 				const float High = -Out.Position.Y;
 				Out.Position = Side * Out.Position.X + (Up - Draw.Sun * (1.0f / Rise)) * High;
 				Out.Polygon = Polygon;
-				Draw.Order.push_back(Mesh.Corners() + static_cast<uint32>(Draw.DynamicCorners.size()));
+				Draw.GroundOrder.push_back(Mesh.Corners() + static_cast<uint32>(Draw.DynamicCorners.size()));
 				Draw.DynamicCorners.push_back(Out);
 			}
 			FFieldScenePolygonState State = Draw.DynamicPolygons[FirstPolygon + Quad];
@@ -491,12 +511,6 @@ namespace Weltall
 			Draw.DynamicPolygons.push_back(State);
 			// Black: its texels only give its shape.
 			Draw.Colors.emplace_back(0u, 0u, 0u, 0u);
-		}
-		const uint32 Count = static_cast<uint32>(Draw.Order.size()) - First;
-		if (Count > 0)
-		{
-			// Over the drawn scene, where the depth keeps them on the floor and off the characters.
-			Draw.Runs.push_back({First, Count, static_cast<uint8>(EFieldPass::BlendAll), EBlendMode::Average, EFieldRunDepth::OutsideMask, false});
 		}
 	}
 

@@ -89,5 +89,7 @@ namespace Weltall::Sdl
 		bool bHd2d = false;
 		FHd2dStrengths Hd2dStrengths;
 		SdlKit::FGpuPipeline ShadowPipeline;
+		/** Half the width the shadow map covered last. */
+		float ShadowHalf = 0.0f;
 	};
 }

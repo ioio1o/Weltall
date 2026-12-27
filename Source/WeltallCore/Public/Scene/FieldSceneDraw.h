@@ -346,6 +346,10 @@ namespace Weltall
 		float SunFocus = 0.0f;
 		/** A point fixed in the world, in view space, that the shadow map's texels are held to. */
 		FFloat3 SunAnchor;
+		/** The world's up as the view shows it between the ticks, which the shadow map's axes stand on. */
+		FFloat3 SunUp;
+		/** The characters' shadows laid on the ground, corners in threes, drawn apart so that their edges can be softened. */
+		std::vector<uint32> GroundOrder;
 		/** What casts shadows: corners in threes, and the runs of them by the pass that draws their texels. */
 		std::vector<uint32> ShadowOrder;
 		std::vector<FFieldDrawRun> ShadowRuns;
