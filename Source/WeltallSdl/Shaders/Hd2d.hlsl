@@ -231,7 +231,9 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 
 		if (Shading > 0.0 && !bSprite)
 		{
-			Color *= 1.0 - saturate(OcclusionAt(Uv) * (Shading * 0.5)) * (1.0 - Soft * DofStrength);
+			// Tinted as the shadows are, not blackened.
+			const float Occlusion = saturate(OcclusionAt(Uv) * (Shading * 0.55)) * (1.0 - Soft * DofStrength);
+			Color *= lerp(float3(1.0, 1.0, 1.0), float3(0.40, 0.44, 0.58), Occlusion);
 		}
 	}
 	if (Focus > 0.0 && Depth > 0.0)

@@ -20,7 +20,7 @@ cbuffer FHd2dOcclusionParameters : register(b0, space3)
 	float3 Up;
 };
 
-static const int TapCount = 12;
+static const int TapCount = 16;
 
 float3 ViewAt(float2 At, float Depth)
 {
@@ -48,18 +48,16 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 		}
 	}
 	const float3 Here = ViewAt(Pixel, Depth);
-	// 24 pixels of a 270-line picture, in the target's pixels, and how far that reaches at this depth.
-	const float Radius = TargetSize.y / 270.0 * 24.0;
-	const float Range = 3.0 * (24.0 / 270.0) * Here.z / ProjectionScale.y;
+	// 14 pixels of a 270-line picture, in the target's pixels, and how far that reaches at this depth: a narrow band at
+	// the foot of things, not a halo about them.
+	const float Radius = TargetSize.y / 270.0 * 14.0;
+	const float Range = 3.0 * (14.0 / 270.0) * Here.z / ProjectionScale.y;
 	const int2 Last = int2(TargetSize) - int2(1, 1);
-	// Neighbouring pixels turn their taps differently; the reader averages them.
-	const int2 Block = int2(Position.xy) & 1;
-	const float Turn = float(Block.x * 2 + (Block.x ^ Block.y)) * 0.6;
 	float Sum = 0.0;
 	[unroll] for (int Index = 0; Index < TapCount; ++Index)
 	{
 		const float Part = sqrt((float(Index) + 0.5) / float(TapCount));
-		const float Angle = float(Index) * 2.39996 + Turn;
+		const float Angle = float(Index) * 2.39996;
 		const int2 At = clamp(int2(Position.xy + float2(cos(Angle), sin(Angle)) * (Radius * Part)), int2(0, 0), Last);
 		const float Found = OccluderDepth.Load(int3(At, 0)).r;
 		if (Found > 0.0)
@@ -67,8 +65,8 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 			const float3 To = ViewAt((float2(At) + 0.5) / TargetSize * SourceSize, Found) - Here;
 			const float Length = max(length(To), 0.0001);
 			// Only what rises above the ground here, and not what is much farther off than the radius.
-			Sum += saturate((dot(To, Up) / Length - 0.1) * 2.0) * saturate(2.0 - 2.0 * Length / Range) * (1.0 - 0.4 * Part * Part);
+			Sum += saturate((dot(To, Up) / Length - 0.1) * 2.0) * saturate(2.0 - 2.0 * Length / Range) * (1.0 - 0.7 * Part * Part);
 		}
 	}
-	return float4(saturate(Sum * (5.0 / float(TapCount))), 1.0, 0.0, 1.0);
+	return float4(saturate(Sum * (4.5 / float(TapCount))), 1.0, 0.0, 1.0);
 }
