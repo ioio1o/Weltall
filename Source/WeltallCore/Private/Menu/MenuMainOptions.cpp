@@ -691,7 +691,7 @@ namespace Weltall
 		{
 			return ActivateModdingRow();
 		}
-		const ESettingsAction Action = FSettingsPages::Activate(SettingsPage(), State.Row, State.Settings, State.bCustomPicked, State.Context);
+		const ESettingsAction Action = FSettingsPages::Activate(SettingsPage(), State.Row, State.Settings, State.Context);
 		switch (Action)
 		{
 		case ESettingsAction::OpenCustom:

@@ -49,14 +49,6 @@ namespace Weltall
 		DirectX11,
 	};
 
-	/** How many frames a second the game draws at most; unlocked, as many as the display shows. */
-	enum class EFrameCap : uint8
-	{
-		Thirty,
-		Sixty,
-		Unlocked,
-	};
-
 	/** How strongly one of the HD-2D effects shows. */
 	enum class EEffectLevel : uint8
 	{
@@ -72,7 +64,7 @@ namespace Weltall
 	/** How the player has the game's window. */
 	struct FDisplayOptions
 	{
-		/** The window's size the player chose; unset, the window is as the platform opens it. */
+		/** The window's size the player chose, or a phone's picture's; unset, it is as the platform opens it. */
 		FDisplaySize WindowSize;
 		EDisplayAspect Aspect = EDisplayAspect::Window;
 		/** The game stops, its play time with it, while its window is not the one in use. */
@@ -89,7 +81,8 @@ namespace Weltall
 		/** In full screen the game always holds the mouse. */
 		EWindowMouse WindowMouse = EWindowMouse::Captured;
 		EGraphicsApi Graphics = EGraphicsApi::DirectX12;
-		EFrameCap FrameCap = EFrameCap::Unlocked;
+		/** The most frames drawn a second, where the system leaves that to the game; 0, as many as the screen shows. */
+		int32 FrameRate = 0;
 		/** 3D scenes get bloom, depth of field and color grading; what is drawn over them stays as it is. */
 		bool bHd2d = false;
 		/** How strongly each of HD-2D's effects shows. */
@@ -120,8 +113,10 @@ namespace Weltall
 		FDisplaySize Window;
 		bool bSupportsFullscreen = false;
 		bool bHasGraphicsApis = false;
-		/** Whether the frontend can hold the frame rate to a cap. */
-		bool bHasFrameCap = false;
+		/** The game always fills the screen, as on a phone: the sizes are those its picture can be drawn at, all in the screen's shape. */
+		bool bSizesOfPicture = false;
+		/** The frame rates to choose from, in order, the screen's own the last; none where the game has no say. */
+		std::vector<int32> FrameRates = {};
 		/** Whether the frontend draws the HD-2D effects. */
 		bool bHasHd2d = false;
 	};

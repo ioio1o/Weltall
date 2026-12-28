@@ -245,9 +245,18 @@ namespace Weltall
 			const uint32 Color = Quad.ColorCode & 0xFFFFFF;
 			Draw.Colors.emplace_back(Color, Color, Color, Color);
 			const FFieldCharacterView& Character = Latest.Characters[Entry.Character];
-			if (!Character.bOnFloor && Character.Clip == ESpriteClip::None)
+			if (!Character.bOnFloor)
 			{
 				Frames.AddPart(Entry.Character, Quad, Cell);
+			}
+		}
+		for (std::size_t Number = 0; Number < Latest.Characters.size(); ++Number)
+		{
+			const FFieldCharacterView& Character = Latest.Characters[Number];
+			if (Character.UncutCount != 0)
+			{
+				Frames.SetCut(static_cast<uint32>(Number), {std::span(Latest.UncutParts).subspan(Character.FirstUncut, Character.UncutCount),
+					static_cast<float>(Character.ClipLine), Character.Clip == ESpriteClip::KeepAbove});
 			}
 		}
 		Frames.Finish();
@@ -260,8 +269,9 @@ namespace Weltall
 		{
 			return;
 		}
+		// An order's entry may carry SolidCorner beside its corner's number.
 		const auto CornerAt = [&Mesh, &Draw](uint32 Index) -> const FFieldSceneCorner&
-		{ return Index < Mesh.Corners() ? Mesh.CornerList()[Index] : Draw.DynamicCorners[Index - Mesh.Corners()]; };
+		{ Index &= ~FFieldSceneDraw::SolidCorner; return Index < Mesh.Corners() ? Mesh.CornerList()[Index] : Draw.DynamicCorners[Index - Mesh.Corners()]; };
 		const auto ViewOf = [&Draw, &CornerAt](uint32 Index)
 		{
 			const FFieldSceneCorner& Corner = CornerAt(Index);
@@ -334,8 +344,9 @@ namespace Weltall
 		}
 		const auto Cross = [](const FFloat3& A, const FFloat3& B) { return FFloat3(A.Y * B.Z - A.Z * B.Y, A.Z * B.X - A.X * B.Z, A.X * B.Y - A.Y * B.X); };
 		const auto Dot = [](const FFloat3& A, const FFloat3& B) { return A.X * B.X + A.Y * B.Y + A.Z * B.Z; };
+		// An order's entry may carry SolidCorner beside its corner's number.
 		const auto CornerAt = [&Mesh, &Draw](uint32 Index) -> const FFieldSceneCorner&
-		{ return Index < Mesh.Corners() ? Mesh.CornerList()[Index] : Draw.DynamicCorners[Index - Mesh.Corners()]; };
+		{ Index &= ~FFieldSceneDraw::SolidCorner; return Index < Mesh.Corners() ? Mesh.CornerList()[Index] : Draw.DynamicCorners[Index - Mesh.Corners()]; };
 		const auto ViewOf = [&Draw](const FFieldSceneCorner& Corner)
 		{
 			const FFloat4* Rows = &Draw.Objects[3 * static_cast<std::size_t>(Corner.Object)];

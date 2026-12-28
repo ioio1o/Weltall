@@ -22,6 +22,8 @@
 #include <SDL3/SDL_log.h>
 #include <SDL3/SDL_timer.h>
 
+#include <algorithm>
+#include <string>
 #include <string_view>
 #include <system_error>
 
@@ -153,7 +155,7 @@ namespace Weltall::Sdl
 			SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "The game cannot be drawn: %s", SDL_GetError());
 			return FError{std::string(OptionsText::Stop::NoGraphics)};
 		}
-		TexturePacks = std::make_unique<FTextureModLibrary>(LogReport, FGpuDisplayDevice::MostBlockPixels(Device));
+		TexturePacks = std::make_unique<FTextureModLibrary>(LogReport, FGpuDisplayDevice::SurfaceAtlas(Device));
 		Assets = std::make_unique<FPlayerAssets>(Files.Discs, Files.Settings, Files.Content, *TexturePacks, LogReport);
 		DisplayDevice = std::make_unique<FGpuDisplayDevice>(Device, *TexturePacks);
 		FolderChooser = std::make_unique<FDiscFolderChooser>(Window->Get(), Files.Discs, Files.Settings);
@@ -189,7 +191,7 @@ namespace Weltall::Sdl
 			Window->SetMode(Display.bFullScreen, {Display.WindowSize.Width, Display.WindowSize.Height});
 		}
 		// The pace of SDL's calls to Iterate; 0 leaves it to the display's refresh.
-		SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, Display.FrameCap == EFrameCap::Thirty ? "30" : Display.FrameCap == EFrameCap::Sixty ? "60" : "0");
+		SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, std::to_string(std::max<int32>(Display.FrameRate, 0)).c_str());
 		Followed = Display;
 		bWindowFollowed = true;
 	}
@@ -197,7 +199,16 @@ namespace Weltall::Sdl
 	FDisplayModes FSdlApp::DisplayModes() const
 	{
 		FDisplayModes Modes;
-		Modes.bHasFrameCap = true;
+		// The screen's own rate goes last: the menu takes it for as many frames as the screen shows.
+		const int32 Screen = Window->RefreshRate();
+		for (const int32 Rate : {30, 60, 90})
+		{
+			if (Rate < Screen)
+			{
+				Modes.FrameRates.push_back(Rate);
+			}
+		}
+		Modes.FrameRates.push_back(Screen);
 		Modes.bHasHd2d = true;
 #if !defined(SDL_PLATFORM_IOS) && !defined(SDL_PLATFORM_ANDROID)
 		Modes.bSupportsFullscreen = true;

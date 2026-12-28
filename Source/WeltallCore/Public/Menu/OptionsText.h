@@ -66,8 +66,12 @@ namespace Weltall::OptionsText
 	{
 		inline constexpr FRow FullScreen{"Fullscreen", "Runs in borderless fullscreen. Turn this off to play in a window."};
 		inline constexpr FRow Resolution{"Resolution", "The size of the game window. Fullscreen ignores it."};
+		/** Where the game always fills the screen, as on a phone. */
+		inline constexpr FRow PictureResolution{"Resolution", "Higher is sharper. Lower can run smoother and use less battery."};
 		/** The value: width, then height. */
 		inline constexpr std::string_view ResolutionValue = "{} x {}";
+		inline constexpr FRow FrameRate{"Frame rate", "Lower uses less battery and keeps your device cooler."};
+		inline constexpr std::string_view FrameRateValue = "{} fps";
 		/** On keeps the mouse in the window. */
 		inline constexpr FRow WindowMouse{"Lock mouse to window", "Keeps the mouse in the window. When off, hold a mouse button to turn the camera."};
 		inline constexpr std::array<FWords, 2> WindowMouseValues{On, Off};
@@ -115,8 +119,6 @@ namespace Weltall::OptionsText
 		inline constexpr FRow Vignette{"Vignette", "Darkens the edges of the picture."};
 		inline constexpr FRow SunShafts{"Sun shafts", "Slanting beams of light over the top of the scenery."};
 		inline constexpr std::array<FWords, 7> EffectValues{"Off", "25%", "50%", "75%", "100%", "125%", "150%"};
-		inline constexpr FRow FrameRate{"Frame rate", "Caps frames per second. Lower rates save battery."};
-		inline constexpr std::array<FWords, 3> FrameRateValues{"30 FPS", "60 FPS", "Unlocked"};
 		inline constexpr FRow PauseInBackground{"Pause in background", "Pauses the game while you're in another window."};
 		inline constexpr FRow WeightUnit{"Weight units", "The units for characters' weight on the Status screen."};
 		inline constexpr std::array<FWords, 2> WeightUnitValues{"Pounds", "Kilograms"};
@@ -429,12 +431,12 @@ namespace Weltall::OptionsText
 	namespace Fixes
 	{
 		inline constexpr FWords Label = "Bug fixes";
-		inline constexpr std::array<FWords, 3> PresetValues{"Port Enhancements", "Original", "Custom"};
+		inline constexpr std::array<FWords, 3> PresetValues{"Port Enhancements", "Custom", "Original"};
 		/** The help of each preset, in the order above. */
 		inline constexpr std::array<FHelp, 3> PresetHelp{
-			"Fixes the original game's bugs.",
-			"Plays exactly like the original, bugs included.",
+			"Fixes the original game's bugs. Press Confirm to choose each fix.",
 			"Press Confirm to choose each fix yourself.",
+			"Plays exactly like the original, bugs included. Press Confirm to choose each fix.",
 		};
 		/** A fix's value, on and off. */
 		inline constexpr FWords FixOn = On;

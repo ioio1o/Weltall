@@ -40,6 +40,9 @@ namespace SdlKit
 		/** The sizes of the modes its display has, from the smallest: each a size a window fits on it. */
 		std::vector<FSize> DisplaySizes() const;
 
+		/** Frames a second of the screen the window is on; 60 where the system does not tell. */
+		int RefreshRate() const;
+
 		/** Whether the player has the window in use; a run nobody attends counts as in use. */
 		bool HasFocus() const;
 

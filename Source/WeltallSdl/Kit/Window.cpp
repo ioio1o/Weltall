@@ -101,6 +101,12 @@ namespace SdlKit
 		return Sizes;
 	}
 
+	int FWindow::RefreshRate() const
+	{
+		const SDL_DisplayMode* Desktop = SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(Window));
+		return Desktop != nullptr && Desktop->refresh_rate > 0.0f ? static_cast<int>(Desktop->refresh_rate + 0.5f) : 60;
+	}
+
 	bool FWindow::HasFocus() const
 	{
 		return IsUnattended() || (SDL_GetWindowFlags(Window) & SDL_WINDOW_INPUT_FOCUS) != 0;
