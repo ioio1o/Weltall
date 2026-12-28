@@ -544,24 +544,27 @@ namespace Weltall::Sdl
 			ShadowHalf = std::pow(1.3f, std::ceil(std::log(Wanted) / std::log(1.3f)));
 		}
 		const float Half = ShadowHalf;
-		const float Distance = 8.0f * Half;
+		// The sun is so far off that its camera is as good as parallel: from near by, a shadow's edge moved against the map's
+		// texels whenever the camera did. Only a floating-point depth is fine enough from so far.
+		const float Distance = (DepthFormat == SDL_GPU_TEXTUREFORMAT_D32_FLOAT_S8_UINT ? 512.0f : 8.0f) * Half;
 		const auto Dot = [](const FFloat3& A, const FFloat3& B) { return A.X * B.X + A.Y * B.Y + A.Z * B.Z; };
 		const auto Cross = [](const FFloat3& A, const FFloat3& B) { return FFloat3(A.Y * B.Z - A.Z * B.Y, A.Z * B.X - A.X * B.Z, A.X * B.Y - A.Y * B.X); };
 		// The sun's camera: x right, y down, z ahead, as the view's.
 		const FFloat3 Forward = Draw.Sun * -1.0f;
 		const FFloat3 Right = Cross(Draw.SunUp * -1.0f, Forward).Normalized();
 		const FFloat3 Down = Cross(Forward, Right);
-		FFloat3 Eye = FFloat3(0.0f, 0.0f, Focus) - Forward * Distance;
+		FFloat3 Middle = FFloat3(0.0f, 0.0f, Focus);
 		// The world's origin falls on a texel's corner wherever the camera is, so that shadows' edges do not crawl.
 		const float Texel = 2.0f * Half / static_cast<float>(ShadowMapSize);
-		Eye = Eye + Right * std::fmod(Dot(Right, Draw.SunAnchor - Eye), Texel) + Down * std::fmod(Dot(Down, Draw.SunAnchor - Eye), Texel);
+		// Worked out about the map's middle: from the far eye itself, the rounding would move the corner.
+		Middle = Middle + Right * std::fmod(Dot(Right, Draw.SunAnchor - Middle), Texel) + Down * std::fmod(Dot(Down, Draw.SunAnchor - Middle), Texel);
 		const FFloat3 Axes[3] = {Right, Down, Forward};
 		for (int32 Row = 0; Row < 3; ++Row)
 		{
 			Ready.View.LightRows[Row][0] = Axes[Row].X;
 			Ready.View.LightRows[Row][1] = Axes[Row].Y;
 			Ready.View.LightRows[Row][2] = Axes[Row].Z;
-			Ready.View.LightRows[Row][3] = -Dot(Axes[Row], Eye);
+			Ready.View.LightRows[Row][3] = -Dot(Axes[Row], Middle) + (Row == 2 ? Distance : 0.0f);
 		}
 		// Each object straight to the sun's camera.
 		std::vector<FFloat4> Objects(Draw.Objects.size());

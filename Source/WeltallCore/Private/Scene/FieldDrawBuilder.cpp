@@ -230,9 +230,27 @@ namespace Weltall
 		// over a sprite. The scenery sorted by depth is drawn against the prepasses everywhere: the order decides
 		// only within the decals' margin.
 		EBlendMode Current = EBlendMode::Average;
+		// A blurred floor shadow waits until the scenery sorted by depth is drawn: what the order draws after it would
+		// otherwise paint over it, cutting it along the ground's polygon edges, which move as its character does. The depth
+		// still hides it behind what stands well above its floor.
+		std::vector<FItem> Soft;
+		const auto IsSoft = [this](const FItem& Item)
+		{
+			if (!Item.bShadow || Item.CornerCount == 0 || Item.FirstCorner < Mesh.Corners())
+			{
+				return false;
+			}
+			const uint32 Polygon = Draw.DynamicCorners[Item.FirstCorner - Mesh.Corners()].Polygon;
+			return Polygon >= Mesh.Polygons() && (Draw.DynamicPolygons[Polygon - Mesh.Polygons()].Flags & FieldPolygonFlags::SoftShadow) != 0;
+		};
 		for (const auto& Entry : Items)
 		{
 			const FItem Item = DescribeForDepth(ToItem(Entry), bSceneryByDepth);
+			if (bSceneryByDepth && IsSoft(Item))
+			{
+				Soft.push_back(Item);
+				continue;
+			}
 			if (Item.bTextured)
 			{
 				Current = Item.PageBlend;
@@ -269,6 +287,10 @@ namespace Weltall
 			{
 				AddLayered(Item, Current, Item.bShadow ? EFieldRunDepth::OutsideMask : Item.bBackground ? EFieldRunDepth::None : EFieldRunDepth::Masked, true);
 			}
+		}
+		for (const FItem& Item : Soft)
+		{
+			AddLayered(Item, Item.PageBlend, EFieldRunDepth::OutsideMask, true);
 		}
 	}
 

@@ -555,8 +555,8 @@ namespace Weltall
 		{
 			return;
 		}
-		FFloat3 Side = Cross(Up, Draw.Sun).Normalized();
-		Side = Side.X < 0.0f ? Side * -1.0f : Side;
+		// Fixed to the world, not turned to the camera's side of it: the shadows would mirror at once as the camera passed.
+		const FFloat3 Side = Cross(Up, Draw.Sun).Normalized();
 		std::vector<uint32> Standing;
 		for (std::size_t Quad = 0; Quad < Latest.Quads.size(); ++Quad)
 		{

@@ -76,7 +76,8 @@ void PlaceFieldSceneCorner(uint VertexId, out float4 OutPosition, out float2 Out
 	// A blurred shadow is broad and lies about its character's feet: a rise of the ground beside them does not cut it.
 	if ((PolygonAt(Corner.Polygon).Flags & FLAG_SOFT_SHADOW) != 0)
 	{
-		ShadowHeight *= 2.5;
+		// On a model's pixels too, where a sharp one is tested close to its floor.
+		ShadowHeight = ShadowHeight > 0.0 ? max(ShadowHeight * 2.5, 160.0) : 0.0;
 	}
 	if (ShadowHeight > 0.0)
 	{

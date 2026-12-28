@@ -234,7 +234,13 @@ TEST_CASE("A field's floor shadow is broadened to be blurred only where things a
 	Test.AddSprite(-40, -20);
 	Test.Frame.Characters.back().bOnFloor = true;
 	Test.AddPart(0);
+	Test.AddQuad(-100, -100, 100, 100);
 	Test.Evaluate();
+	// The shadow first in the order, the scenery after it.
+	std::stable_partition(Test.Frame.Order.begin(), Test.Frame.Order.end(),
+		[](const FFieldDrawItem& Item) { return Item.Kind == EFieldDrawKind::Character; });
+	REQUIRE((Test.Frame.Order.size() > 1 && Test.Frame.Order.front().Kind == EFieldDrawKind::Character
+		&& Test.Frame.Order.back().Kind == EFieldDrawKind::Scenery));
 	const FFieldSceneMesh Mesh(Test.Scene);
 	FFieldRenderOptions Options;
 	FFieldSceneDraw Draw;
@@ -251,4 +257,8 @@ TEST_CASE("A field's floor shadow is broadened to be blurred only where things a
 	Options.bSoftContact = true;
 	Build();
 	CHECK(Soft() == 1);
+
+	// Drawn after all the scenery, which would otherwise paint over it.
+	REQUIRE(!Draw.Runs.empty());
+	CHECK(Draw.Runs.back().Depth == EFieldRunDepth::OutsideMask);
 }

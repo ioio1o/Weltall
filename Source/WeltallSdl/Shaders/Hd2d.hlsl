@@ -118,7 +118,9 @@ float ShadowAt(float3 Point)
 			Hidden += ShadowMap.Load(int3(At, 0)).r > Near ? Across * Down : 0.0;
 		}
 	}
-	return Hidden / 25.0;
+	// Faded out at the map's edge, so that nothing pops in or out as the camera turns.
+	const float2 Edge = min(Uv, 1.0 - Uv);
+	return Hidden / 25.0 * saturate(min(Edge.x, Edge.y) * 16.0);
 }
 
 // How much of the painted floor's pixel At a character's shadow covers, its edge softened. A floor with no depth cannot
