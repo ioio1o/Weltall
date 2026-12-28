@@ -89,10 +89,6 @@ namespace Weltall::Sdl
 		bool bHd2d = false;
 		FHd2dStrengths Hd2dStrengths;
 		SdlKit::FGpuPipeline ShadowPipeline;
-		/** ShadowPipeline for the sun's map: each caster pushed back by its slope. */
-		SdlKit::FGpuPipeline ShadowMapPipeline;
-		/** The mesh ShadowHalf was fitted to. */
-		const IDisplaySceneMesh* ShadowMesh = nullptr;
 		/** Half the width the shadow map covered last. */
 		float ShadowHalf = 0.0f;
 	};
