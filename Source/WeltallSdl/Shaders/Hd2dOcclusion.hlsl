@@ -20,10 +20,11 @@ cbuffer FHd2dOcclusionParameters : register(b0, space3)
 	float3 Up;
 };
 
-static const int TapCount = 20;
-static const int DownCount = 12;
+static const int AroundCount = 8;
+static const int OutCount = 3;
+static const int DownCount = 8;
 // How far about a foot the darkening reaches, in pixels of a 270-line picture.
-static const float Reach = 18.0;
+static const float Reach = 9.0;
 
 float3 ViewAt(float2 At, float Depth)
 {
@@ -74,6 +75,42 @@ float FootOf(float3 Here)
 	return Found;
 }
 
+// How much of the ground at a point the things standing on it hide. Points about it are tried, measured along the ground
+// and lifted a little off it: one that lies behind a standing face as seen is inside or past a thing. Measured so, the
+// darkening stays at the foot whichever way the camera looks.
+float Around(float3 Here)
+{
+	const float Radius = 2.0 * (Reach / 270.0) * Here.z / ProjectionScale.y;
+	// Two directions along the ground.
+	const float3 Side = normalize(cross(Up, abs(Up.z) < 0.9 ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0)));
+	const float3 Along = cross(Up, Side);
+	const float Far[OutCount] = {0.2, 0.5, 0.9};
+	const float Share[OutCount] = {1.0, 0.65, 0.3};
+	float Sum = 0.0;
+	[unroll] for (int Index = 0; Index < AroundCount; ++Index)
+	{
+		const float Angle = (float(Index) + 0.5) * (6.2831853 / float(AroundCount));
+		const float3 Way = Side * cos(Angle) + Along * sin(Angle);
+		float Most = 0.0;
+		[unroll] for (int Out = 0; Out < OutCount; ++Out)
+		{
+			const float3 Point = Here + Way * (Radius * Far[Out]) + Up * (Radius * 0.3);
+			const float2 Ndc = float2(Point.x * ProjectionScale.x, -Point.y * ProjectionScale.y) / max(Point.z, 0.001);
+			const int2 Texel = clamp(int2((Ndc * float2(0.5, -0.5) + 0.5) * TargetSize), int2(0, 0), int2(TargetSize) - int2(1, 1));
+			const float Stood = OccluderDepth.Load(int3(Texel, 0)).r;
+			if (Stood > 0.0)
+			{
+				// Behind the face, but not so far that it only passes in front.
+				const float Behind = (Point.z - 1.0 / Stood) / Radius;
+				Most = max(Most, Share[Out] * saturate(Behind * 8.0) * saturate(3.0 - Behind));
+			}
+		}
+		Sum += Most;
+	}
+	// Against a straight wall half of the ways are blocked: that is as dark as it gets.
+	return saturate(Sum * (2.2 / float(AroundCount)));
+}
+
 float4 MainPS(float4 Position : SV_Position) : SV_Target0
 {
 	const float2 Pixel = floor(Position.xy / TargetSize * SourceSize) + 0.5;
@@ -91,23 +128,5 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 		return float4(FootOf(Here) * 0.85, 1.0, 0.0, 1.0);
 	}
 	// The ground: darkened about what stands on it.
-	const float Radius = TargetSize.y / 270.0 * Reach;
-	const float Range = 3.0 * (Reach / 270.0) * Here.z / ProjectionScale.y;
-	const int2 Last = int2(TargetSize) - int2(1, 1);
-	float Sum = 0.0;
-	[unroll] for (int Index = 0; Index < TapCount; ++Index)
-	{
-		const float Part = sqrt((float(Index) + 0.5) / float(TapCount));
-		const float Angle = float(Index) * 2.39996;
-		const int2 At = clamp(int2(Position.xy + float2(cos(Angle), sin(Angle)) * (Radius * Part)), int2(0, 0), Last);
-		const float Found = OccluderDepth.Load(int3(At, 0)).r;
-		if (Found > 0.0)
-		{
-			const float3 To = ViewAt((float2(At) + 0.5) / TargetSize * SourceSize, Found) - Here;
-			const float Length = max(length(To), 0.0001);
-			// Only what rises above the ground here, and not what is much farther off than the radius.
-			Sum += saturate((dot(To, Up) / Length - 0.1) * 2.0) * saturate(2.0 - 2.0 * Length / Range) * (1.0 - 0.7 * Part * Part);
-		}
-	}
-	return float4(saturate(Sum * (5.0 / float(TapCount))), 1.0, 0.0, 1.0);
+	return float4(Around(Here), 1.0, 0.0, 1.0);
 }
