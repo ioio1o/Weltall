@@ -72,7 +72,12 @@ void PlaceFieldSceneCorner(uint VertexId, out float4 OutPosition, out float2 Out
 		const float Plane = Entry * ENTRY_DEPTH + EntryMargin - TickDepth.w;
 		Depth = max(Ahead * View.z > 0.0 ? Plane * (View.z / Ahead) : Plane, NearPlane);
 	}
-	const float ShadowHeight = (PolygonAt(Corner.Polygon).Flags & FLAG_BROAD_SHADOW) != 0 ? ShadowHeights.y : ShadowHeights.x;
+	float ShadowHeight = (PolygonAt(Corner.Polygon).Flags & FLAG_BROAD_SHADOW) != 0 ? ShadowHeights.y : ShadowHeights.x;
+	// A blurred shadow is broad and lies about its character's feet: a rise of the ground beside them does not cut it.
+	if ((PolygonAt(Corner.Polygon).Flags & FLAG_SOFT_SHADOW) != 0)
+	{
+		ShadowHeight *= 2.5;
+	}
 	if (ShadowHeight > 0.0)
 	{
 		// A point along the eye's ray through the shadow stands ShadowHeight above its floor at this share of the floor's

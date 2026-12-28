@@ -143,16 +143,19 @@ float GroundShade(float2 At, float Unit)
 	return Sum / 36.0;
 }
 
-// The occlusion around the place Uv of the area: four smooth reads, characters' places left out.
+// The occlusion around the place Uv of the area: eight smooth reads in two rings, so that wall and ground run
+// into each other without a line; characters' places left out.
 float OcclusionAt(float2 Uv)
 {
 	uint Width, Height;
 	OcclusionMap.GetDimensions(Width, Height);
 	const float2 Texel = 1.0 / float2(float(Width), float(Height));
 	float2 Sum = float2(0.0, 0.0);
-	[unroll] for (int Index = 0; Index < 4; ++Index)
+	static const float2 Offsets[8] = {float2(-0.75, -0.75), float2(0.75, -0.75), float2(-0.75, 0.75), float2(0.75, 0.75),
+		float2(-2.0, 0.0), float2(2.0, 0.0), float2(0.0, -2.0), float2(0.0, 2.0)};
+	[unroll] for (int Index = 0; Index < 8; ++Index)
 	{
-		const float2 Offset = float2((Index & 1) != 0 ? 0.75 : -0.75, (Index & 2) != 0 ? 0.75 : -0.75);
+		const float2 Offset = Offsets[Index];
 		Sum += OcclusionMap.SampleLevel(OcclusionMapSampler, Uv + Offset * Texel, 0.0).rg;
 	}
 	return Sum.g > 0.001 ? Sum.r / Sum.g : 0.0;
@@ -232,7 +235,7 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 		if (Shading > 0.0 && !bSprite)
 		{
 			// Tinted as the shadows are, not blackened.
-			const float Occlusion = saturate(OcclusionAt(Uv) * (Shading * 0.75)) * (1.0 - Soft * DofStrength);
+			const float Occlusion = saturate(OcclusionAt(Uv) * (Shading * 0.65)) * (1.0 - Soft * DofStrength);
 			Color *= lerp(float3(1.0, 1.0, 1.0), float3(0.30, 0.33, 0.46), Occlusion);
 		}
 	}

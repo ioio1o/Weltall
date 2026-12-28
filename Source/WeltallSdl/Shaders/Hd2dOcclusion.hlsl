@@ -21,10 +21,10 @@ cbuffer FHd2dOcclusionParameters : register(b0, space3)
 };
 
 static const int AroundCount = 8;
-static const int OutCount = 3;
+static const int OutCount = 4;
 static const int DownCount = 8;
 // How far about a foot the darkening reaches, in pixels of a 270-line picture.
-static const float Reach = 9.0;
+static const float Reach = 12.0;
 
 float3 ViewAt(float2 At, float Depth)
 {
@@ -84,8 +84,9 @@ float Around(float3 Here)
 	// Two directions along the ground.
 	const float3 Side = normalize(cross(Up, abs(Up.z) < 0.9 ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0)));
 	const float3 Along = cross(Up, Side);
-	const float Far[OutCount] = {0.2, 0.5, 0.9};
-	const float Share[OutCount] = {1.0, 0.65, 0.3};
+	const float Far[OutCount] = {0.15, 0.35, 0.6, 0.9};
+	// Falling off by small steps, so that no ring shows where one distance ends.
+	const float Share[OutCount] = {0.9, 0.72, 0.48, 0.22};
 	float Sum = 0.0;
 	[unroll] for (int Index = 0; Index < AroundCount; ++Index)
 	{
@@ -102,7 +103,7 @@ float Around(float3 Here)
 			{
 				// Behind the face, but not so far that it only passes in front.
 				const float Behind = (Point.z - 1.0 / Stood) / Radius;
-				Most = max(Most, Share[Out] * saturate(Behind * 8.0) * saturate(3.0 - Behind));
+				Most = max(Most, Share[Out] * saturate(Behind * 3.0) * saturate(3.0 - Behind));
 			}
 		}
 		Sum += Most;
@@ -125,7 +126,8 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 	// A standing face: darkened towards its foot.
 	if (Stood >= Depth * 0.99)
 	{
-		return float4(FootOf(Here) * 0.85, 1.0, 0.0, 1.0);
+		// Eased at both ends, and as dark at the foot as the ground beside it.
+		return float4(smoothstep(0.0, 1.0, FootOf(Here)) * 0.9, 1.0, 0.0, 1.0);
 	}
 	// The ground: darkened about what stands on it.
 	return float4(Around(Here), 1.0, 0.0, 1.0);
