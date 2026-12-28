@@ -258,6 +258,7 @@ namespace Weltall
 		Draw.ShadowOrder.clear();
 		Draw.ShadowRuns.clear();
 		Draw.GroundOrder.clear();
+		Draw.OccluderOrder.clear();
 		Draw.PictureStretch.bStaged = false;
 		const FMdlColor& Background = Latest.Background;
 		// The GPU clears the screen in 15-bit colour: a texel of the same colour meets the background exactly.
@@ -340,7 +341,7 @@ namespace Weltall
 		AddGearObjects(Latest, Before, Views, Draw);
 		const std::size_t CharacterCorner = Draw.DynamicCorners.size();
 		const std::size_t CharacterPolygon = Draw.DynamicPolygons.size();
-		AddFieldCharacterQuads(Latest, Before, Views, Mesh, Draw, Packs, SpriteVram);
+		AddFieldCharacterQuads(Latest, Before, Views, Mesh, Draw, Packs, SpriteVram, Options.bSoftContact);
 		AddFieldParticleQuads(Latest, Before, Views, Mesh, Draw);
 		AddFieldSpriteModels(Latest, Before, Views, Mesh, Draw);
 		AddFieldChangedModels(Scene, Latest, Before, Alpha, Mesh, Draw);
@@ -388,6 +389,10 @@ namespace Weltall
 			AddWaveGrid(Latest.WideWave, bBlends ? std::span<const FFieldScreenWaveCell>(Before->WideWave) : std::span<const FFieldScreenWaveCell>(),
 				FFieldScreenWave::WideColumns, -FFieldScreenWave::WideMargin, Alpha, Draw.WideWaveGrid);
 			Build(Order.subspan(Waved));
+		}
+		if (Options.bSoftContact && Draw.bDepthBuffer && !Draw.bWave && !Draw.PictureStretch.bStaged)
+		{
+			AddFieldOccluders(Scene, Mesh, Draw);
 		}
 		if (Options.ShadowShade > 0.0f && Draw.bDepthBuffer && !Draw.bWave && !Draw.PictureStretch.bStaged)
 		{

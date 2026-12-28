@@ -53,6 +53,8 @@ namespace Weltall::Sdl
 			float ProjectionScale[2] = {};
 			int32 HasSprites = 0;
 			int32 Padding = 0;
+			float Up[3] = {};
+			float UpPadding = 0.0f;
 		};
 
 		/** ScreenBlur.hlsl's uniforms. */
@@ -80,7 +82,7 @@ namespace Weltall::Sdl
 		Passes->CopyPipeline = SdlKit::MakeFullscreenPipeline(Device, {SceneResolveMainPSSpirv, SceneResolveMainPSMsl, "MainPS"}, Bindings(1, 1), TargetFormat);
 		Passes->Hd2dPipeline = SdlKit::MakeFullscreenPipeline(Device, {Hd2dMainPSSpirv, Hd2dMainPSMsl, "MainPS"}, Bindings(7, 1), TargetFormat);
 		Passes->GlowPipeline = SdlKit::MakeFullscreenPipeline(Device, {Hd2dGlowMainPSSpirv, Hd2dGlowMainPSMsl, "MainPS"}, Bindings(2, 1), TargetFormat);
-		Passes->OcclusionPipeline = SdlKit::MakeFullscreenPipeline(Device, {Hd2dOcclusionMainPSSpirv, Hd2dOcclusionMainPSMsl, "MainPS"}, Bindings(2, 1), OcclusionFormat);
+		Passes->OcclusionPipeline = SdlKit::MakeFullscreenPipeline(Device, {Hd2dOcclusionMainPSSpirv, Hd2dOcclusionMainPSMsl, "MainPS"}, Bindings(3, 1), OcclusionFormat);
 		Passes->StretchPipeline = SdlKit::MakeFullscreenPipeline(Device, {PictureStretchMainPSSpirv, PictureStretchMainPSMsl, "MainPS"}, Bindings(1, 1), TargetFormat);
 		Passes->FillPipeline = SdlKit::MakeFullscreenPipeline(Device, {FillMainPSSpirv, FillMainPSMsl, "MainPS"}, Bindings(0, 1), TargetFormat);
 		Passes->BlurPipeline = SdlKit::MakeFullscreenPipeline(Device, {ScreenBlurMainPSSpirv, ScreenBlurMainPSMsl, "MainPS"}, Bindings(1, 1), TargetFormat);
@@ -116,7 +118,7 @@ namespace Weltall::Sdl
 		const SDL_GPUTextureSamplerBinding Textures[7] = {Common->ReadNearest(Source), Common->ReadNearest(Depth != nullptr ? Depth : Source),
 			Common->ReadLinear(Glow != nullptr ? Glow : Source), Common->ReadNearest(ShadowMap != nullptr ? ShadowMap : Source),
 			Common->ReadNearest(Sprites != nullptr ? Sprites : Source), Common->ReadNearest(Ground != nullptr ? Ground : Source),
-			Common->ReadNearest(Occlusion != nullptr ? Occlusion : Source)};
+			Common->ReadLinear(Occlusion != nullptr ? Occlusion : Source)};
 		SDL_BindGPUFragmentSamplers(Pass.Handle(), 0, Textures, 7);
 		FHd2dParameters Parameters{{Area.X, Area.Y}, {Area.Width, Area.Height}, Factor, Depth != nullptr ? 1 : 0, Strengths, View};
 		if (ShadowMap == nullptr)
@@ -148,13 +150,16 @@ namespace Weltall::Sdl
 		SDL_DrawGPUPrimitives(Pass.Handle(), 3, 1, 0, 0);
 	}
 
-	void FPicturePasses::Hd2dOcclusion(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Depth, SDL_GPUTexture* Sprites, int32 Width, int32 Height, const FHd2dView& View) const
+	void FPicturePasses::Hd2dOcclusion(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Depth, SDL_GPUTexture* Occluders, SDL_GPUTexture* Sprites,
+		int32 Width, int32 Height, const FHd2dView& View, const FFloat3& Up) const
 	{
 		SDL_BindGPUGraphicsPipeline(Pass.Handle(), OcclusionPipeline.Get());
-		const SDL_GPUTextureSamplerBinding Textures[2] = {Common->ReadNearest(Depth), Common->ReadNearest(Sprites != nullptr ? Sprites : Depth)};
-		SDL_BindGPUFragmentSamplers(Pass.Handle(), 0, Textures, 2);
+		const SDL_GPUTextureSamplerBinding Textures[3] = {Common->ReadNearest(Depth), Common->ReadNearest(Occluders),
+			Common->ReadNearest(Sprites != nullptr ? Sprites : Depth)};
+		SDL_BindGPUFragmentSamplers(Pass.Handle(), 0, Textures, 3);
 		const FOcclusionParameters Parameters{{static_cast<float>(Width), static_cast<float>(Height)},
-			{static_cast<float>(Pass.Width()), static_cast<float>(Pass.Height())}, {View.ProjectionScale[0], View.ProjectionScale[1]}, Sprites != nullptr ? 1 : 0};
+			{static_cast<float>(Pass.Width()), static_cast<float>(Pass.Height())}, {View.ProjectionScale[0], View.ProjectionScale[1]}, Sprites != nullptr ? 1 : 0, 0,
+			{Up.X, Up.Y, Up.Z}};
 		SDL_PushGPUFragmentUniformData(Pass.Commands(), 0, &Parameters, sizeof(Parameters));
 		SDL_DrawGPUPrimitives(Pass.Handle(), 3, 1, 0, 0);
 	}

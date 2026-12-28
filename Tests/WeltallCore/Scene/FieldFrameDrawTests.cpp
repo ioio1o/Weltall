@@ -6,6 +6,8 @@
 
 #include <catch_amalgamated.hpp>
 
+#include <algorithm>
+
 #include <cstdio>
 
 using namespace Weltall;
@@ -224,4 +226,29 @@ TEST_CASE("A field's shadow lists stay within what is drawn, and do not build up
 	Options.ShadowShade = 0.0f;
 	Build();
 	CHECK((Draw.ShadowOrder.empty() && Draw.ShadowRuns.empty() && Draw.GroundOrder.empty()));
+}
+
+TEST_CASE("A field's floor shadow is broadened to be blurred only where things are grounded softly", "[Scene]")
+{
+	Testing::FSceneTestFrame Test;
+	Test.AddSprite(-40, -20);
+	Test.Frame.Characters.back().bOnFloor = true;
+	Test.AddPart(0);
+	Test.Evaluate();
+	const FFieldSceneMesh Mesh(Test.Scene);
+	FFieldRenderOptions Options;
+	FFieldSceneDraw Draw;
+	const auto Build = [&]() { BuildFieldFrameDraw(Test.Scene, Test.Frame, nullptr, 1.0f, Mesh, Options, Draw); };
+	const auto Soft = [&Draw]()
+	{
+		return std::count_if(Draw.DynamicPolygons.begin(), Draw.DynamicPolygons.end(),
+			[](const FFieldScenePolygonState& State) { return (State.Flags & FieldPolygonFlags::SoftShadow) != 0; });
+	};
+
+	Build();
+	CHECK(Soft() == 0);
+	CHECK(Draw.OccluderOrder.empty());
+	Options.bSoftContact = true;
+	Build();
+	CHECK(Soft() == 1);
 }

@@ -122,6 +122,9 @@ namespace Weltall
 		/** How dark the sun's shadows are, 1 the effect as designed, 0 none. Set from HD-2D's choice. */
 		float ShadowShade = 0.0f;
 
+		/** Whether things are grounded softly: occluders listed, the characters' floor shadows blurred. Set from HD-2D's choice. */
+		bool bSoftContact = false;
+
 		bool operator==(const FFieldRenderOptions&) const = default;
 	};
 }

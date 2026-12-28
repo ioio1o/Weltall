@@ -15,6 +15,8 @@
 #define FLAG_ONE_SIDED 32
 // A whole surface's picture that fades into the distance: TexelMin holds the fog's colour, and in its top byte the fog's level.
 #define FLAG_FOGGED 64
+// A character's floor shadow, drawn blurred and a little broader.
+#define FLAG_SOFT_SHADOW 128
 #define FOG_LEVELS 32.0
 // From this bit, a sprite's or particle's ordering-table entry plus one: against the depth buffer
 // it stands at the far edge of that entry, all its quads alike.

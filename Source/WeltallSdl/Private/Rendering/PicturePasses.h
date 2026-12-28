@@ -52,8 +52,8 @@ namespace Weltall::Sdl
 	class FPicturePasses
 	{
 	public:
-		/** The format of what Hd2dOcclusion draws into: the occlusion and the depth it was found at. */
-		static constexpr SDL_GPUTextureFormat OcclusionFormat = SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT;
+		/** The format of what Hd2dOcclusion draws into: the occlusion, and where it was found. */
+		static constexpr SDL_GPUTextureFormat OcclusionFormat = SDL_GPU_TEXTUREFORMAT_R8G8_UNORM;
 
 		/** Null when its shaders or pipelines cannot be made (SDL_GetError says why). Common must outlive it. */
 		static std::unique_ptr<FPicturePasses> Create(SDL_GPUDevice* Device, SDL_GPUTextureFormat TargetFormat, const SdlKit::FGpuCommon& Common);
@@ -70,8 +70,12 @@ namespace Weltall::Sdl
 		/** The light the bright warm parts of Source (Width x Height) cast around them, over the whole of a small target (Hd2dGlow.hlsl). */
 		void Hd2dGlow(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, SDL_GPUTexture* Depth, int32 Width, int32 Height) const;
 
-		/** The ambient occlusion of a scene of Width x Height, over the whole of a smaller target (Hd2dOcclusion.hlsl). Sprites may be null. */
-		void Hd2dOcclusion(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Depth, SDL_GPUTexture* Sprites, int32 Width, int32 Height, const FHd2dView& View) const;
+		/**
+		 * The ambient occlusion of a scene of Width x Height, over the whole of a smaller target (Hd2dOcclusion.hlsl). Occluders
+		 * is the depth of what occludes, the target's size; Up the floor's up in view space. Sprites may be null.
+		 */
+		void Hd2dOcclusion(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Depth, SDL_GPUTexture* Occluders, SDL_GPUTexture* Sprites,
+			int32 Width, int32 Height, const FHd2dView& View, const FFloat3& Up) const;
 
 		/** The whole of Source stretched over Area, each pixel the nearest of its own (PictureStretch.hlsl). */
 		void Stretch(const SdlKit::FRenderPass& Pass, SDL_GPUTexture* Source, const FDisplayRect& Area) const;

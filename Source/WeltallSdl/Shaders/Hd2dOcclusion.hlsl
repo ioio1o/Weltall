@@ -1,15 +1,14 @@
-// HD-2D's ambient occlusion, gathered into a picture half the output's size that Hd2d.hlsl reads smoothly: soft darkening
-// where surfaces meet (feet of walls, steps, rocks and characters). Red is how much is occluded, green the depth it was
-// found at, so that the reader does not carry it over an edge.
-//
-// No surface's tilt is taken from the depth, which along the ground's polygon edges gives wrong ones. In each direction
-// the two sides are compared: across a flat surface, however tilted, one rises toward the eye as much as the other falls.
+// HD-2D's ambient occlusion, gathered into a small picture that Hd2d.hlsl reads smoothly: the ground darkens softly where
+// walls, rocks and things stand on it. Only those steep faces occlude (the second depth picture holds them alone), so
+// the ground's own edges never do. Red is the occlusion of a pixel of ground, green 1 there: elsewhere both are 0, so that
+// the reader averages the ground's alone.
 
 #include "SdlBindings.hlsli"
 
 SDL_PIXEL_TEXTURE(float4, SceneDepth, 0);
+SDL_PIXEL_TEXTURE(float4, OccluderDepth, 1);
 // The characters alone, at their true depths.
-SDL_PIXEL_TEXTURE(float4, SpriteDepth, 1);
+SDL_PIXEL_TEXTURE(float4, SpriteDepth, 2);
 
 cbuffer FHd2dOcclusionParameters : register(b0, space3)
 {
@@ -17,24 +16,11 @@ cbuffer FHd2dOcclusionParameters : register(b0, space3)
 	float2 TargetSize;
 	float2 ProjectionScale;
 	int HasSprites;
+	int Padding;
+	float3 Up;
 };
 
-static const int DirectionCount = 6;
-static const int StepCount = 4;
-
-float DepthAt(float2 At)
-{
-	const int2 Last = int2(SourceSize) - int2(1, 1);
-	const int3 Texel = int3(clamp(int2(At), int2(0, 0), Last), 0);
-	const float Depth = SceneDepth.Load(Texel).r;
-	if (HasSprites == 0 || Depth <= 0.0)
-	{
-		return Depth;
-	}
-	// A character stands at its ordering-table entry in the scene's depth; unless something well in front covers it.
-	const float True = SpriteDepth.Load(Texel).r;
-	return True > 0.0 && Depth <= True * 1.25 ? True : Depth;
-}
+static const int TapCount = 12;
 
 float3 ViewAt(float2 At, float Depth)
 {
@@ -46,49 +32,43 @@ float3 ViewAt(float2 At, float Depth)
 float4 MainPS(float4 Position : SV_Position) : SV_Target0
 {
 	const float2 Pixel = floor(Position.xy / TargetSize * SourceSize) + 0.5;
-	float Depth = DepthAt(Pixel);
-	if (Depth <= 0.0)
+	const float Depth = SceneDepth.Load(int3(int2(Pixel), 0)).r;
+	const float Stood = OccluderDepth.Load(int3(int2(Position.xy), 0)).r;
+	// Nothing there, a face that occludes, or a character.
+	if (Depth <= 0.0 || Stood >= Depth * 0.99)
 	{
 		return float4(0.0, 0.0, 0.0, 0.0);
 	}
-	// A crack a pixel or two wide is filled from its sides; across a flat surface this changes nothing.
-	Depth = max(Depth, min(DepthAt(Pixel - float2(2.0, 0.0)), DepthAt(Pixel + float2(2.0, 0.0))));
-	Depth = max(Depth, min(DepthAt(Pixel - float2(0.0, 2.0)), DepthAt(Pixel + float2(0.0, 2.0))));
-	const float3 Here = ViewAt(Pixel, Depth);
-	const float3 Eye = -normalize(Here);
-	// 24 pixels of a 270-line picture, in scene pixels, and how far that reaches at this depth.
-	const float Radius = SourceSize.y / 270.0 * 24.0;
-	const float Range = 1.5 * 2.0 * Radius * Here.z / (ProjectionScale.y * SourceSize.y);
-	// Each pixel of a 4 x 4 block turns and spaces its samples differently; the reader averages the block.
-	const int2 Block = int2(Position.xy) & 3;
-	const float Turn = float((Block.x * 4 + Block.y * 5) & 15) / 16.0;
-	const float Shift = float((Block.x * 7 + Block.y * 2 + 3) & 15) / 16.0;
-	float Sum = 0.0;
-	[unroll] for (int Index = 0; Index < DirectionCount; ++Index)
+	if (HasSprites != 0)
 	{
-		const float Angle = 3.14159265 * (float(Index) + Turn) / float(DirectionCount);
-		const float2 Along = float2(cos(Angle), sin(Angle));
-		float Most = 0.0;
-		[unroll] for (int Step = 0; Step < StepCount; ++Step)
+		const float True = SpriteDepth.Load(int3(int2(Pixel), 0)).r;
+		if (True > 0.0 && Depth <= True * 1.25)
 		{
-			const float Part = (float(Step) + 0.25 + 0.75 * Shift) / float(StepCount);
-			const float2 Offset = round(Along * max(Radius * Part, 2.0));
-			const float One = DepthAt(Pixel + Offset);
-			const float Other = DepthAt(Pixel - Offset);
-			if (One > 0.0 && Other > 0.0)
-			{
-				const float3 ToOne = ViewAt(Pixel + Offset, One) - Here;
-				const float3 ToOther = ViewAt(Pixel - Offset, Other) - Here;
-				const float OneLength = max(length(ToOne), 0.0001);
-				const float OtherLength = max(length(ToOther), 0.0001);
-				const float Rise = dot(ToOne, Eye) / OneLength + dot(ToOther, Eye) / OtherLength;
-				// What is much farther off than the radius does not count: no halo around what stands in front.
-				const float Near = saturate(2.0 - 2.0 * OneLength / Range) * saturate(2.0 - 2.0 * OtherLength / Range);
-				// The nearer the sample the more it counts, so the darkening fades out instead of ending in an edge.
-				Most = max(Most, saturate(Rise - 0.15) * Near * (1.0 - 0.6 * Part * Part));
-			}
+			return float4(0.0, 0.0, 0.0, 0.0);
 		}
-		Sum += Most;
 	}
-	return float4(saturate(Sum * (2.4 / float(DirectionCount))), Depth, 0.0, 1.0);
+	const float3 Here = ViewAt(Pixel, Depth);
+	// 24 pixels of a 270-line picture, in the target's pixels, and how far that reaches at this depth.
+	const float Radius = TargetSize.y / 270.0 * 24.0;
+	const float Range = 3.0 * (24.0 / 270.0) * Here.z / ProjectionScale.y;
+	const int2 Last = int2(TargetSize) - int2(1, 1);
+	// Neighbouring pixels turn their taps differently; the reader averages them.
+	const int2 Block = int2(Position.xy) & 1;
+	const float Turn = float(Block.x * 2 + (Block.x ^ Block.y)) * 0.6;
+	float Sum = 0.0;
+	[unroll] for (int Index = 0; Index < TapCount; ++Index)
+	{
+		const float Part = sqrt((float(Index) + 0.5) / float(TapCount));
+		const float Angle = float(Index) * 2.39996 + Turn;
+		const int2 At = clamp(int2(Position.xy + float2(cos(Angle), sin(Angle)) * (Radius * Part)), int2(0, 0), Last);
+		const float Found = OccluderDepth.Load(int3(At, 0)).r;
+		if (Found > 0.0)
+		{
+			const float3 To = ViewAt((float2(At) + 0.5) / TargetSize * SourceSize, Found) - Here;
+			const float Length = max(length(To), 0.0001);
+			// Only what rises above the ground here, and not what is much farther off than the radius.
+			Sum += saturate((dot(To, Up) / Length - 0.1) * 2.0) * saturate(2.0 - 2.0 * Length / Range) * (1.0 - 0.4 * Part * Part);
+		}
+	}
+	return float4(saturate(Sum * (5.0 / float(TapCount))), 1.0, 0.0, 1.0);
 }

@@ -174,7 +174,7 @@ namespace Weltall
 	}
 
 	void AddFieldCharacterQuads(const FFieldFrame& Latest, const FFieldFrame* Previous, const FViewBlend& Views,
-		const FFieldSceneMesh& Mesh, FFieldSceneDraw& Draw, IScenePictures* Packs, const FVram* SpriteVram)
+		const FFieldSceneMesh& Mesh, FFieldSceneDraw& Draw, IScenePictures* Packs, const FVram* SpriteVram, bool bSoftShadows)
 	{
 		struct FPlacement
 		{
@@ -204,11 +204,23 @@ namespace Weltall
 			const FSpriteQuad& Quad = Entry.Quad;
 			const FPlacement& Place = Placements[Entry.Character];
 			const uint32 Polygon = Mesh.Polygons() + static_cast<uint32>(Draw.DynamicPolygons.size());
+			// A floor shadow to be blurred is drawn broader, with room about its texels for the blur.
+			const bool bSoft = bSoftShadows && Latest.Characters[Entry.Character].bOnFloor;
+			const float Broader = bSoft ? 1.6f : 1.0f;
+			const float Room = bSoft ? 1.375f : 1.0f;
+			FFloat3 Middle;
+			for (std::size_t Corner = 0; Corner < 4; ++Corner)
+			{
+				Middle = Middle + FFloat3(Quad.ViewCorner(Corner)) * 0.25f;
+			}
+			const float MiddleU = 0.5f * static_cast<float>(Quad.U0 + Quad.U1);
+			const float MiddleV = 0.5f * static_cast<float>(Quad.V0 + Quad.V1);
 			for (const int32 Corner : QuadTriangleCorners)
 			{
 				FFieldSceneCorner& Out = Draw.DynamicCorners.emplace_back();
-				Out.Position = FFloat3(Quad.ViewCorner(static_cast<std::size_t>(Corner))) + Place.Offset;
-				Out.TexCoord = FFloat2(static_cast<float>((Corner & 1) != 0 ? Quad.U1 : Quad.U0), static_cast<float>((Corner & 2) != 0 ? Quad.V1 : Quad.V0));
+				Out.Position = Middle + (FFloat3(Quad.ViewCorner(static_cast<std::size_t>(Corner))) - Middle) * Broader + Place.Offset;
+				Out.TexCoord = FFloat2(MiddleU + (static_cast<float>((Corner & 1) != 0 ? Quad.U1 : Quad.U0) - MiddleU) * Room,
+					MiddleV + (static_cast<float>((Corner & 2) != 0 ? Quad.V1 : Quad.V0) - MiddleV) * Room);
 				Out.Polygon = Polygon;
 				Out.Object = Place.Object;
 				Out.Corner = 0;
@@ -220,6 +232,10 @@ namespace Weltall
 			if (!Latest.Characters[Entry.Character].bOnFloor)
 			{
 				State.Flags |= FieldPolygonFlags::AtEntry(Quad.OtIndex);
+			}
+			if (bSoft)
+			{
+				State.Flags |= FieldPolygonFlags::SoftShadow;
 			}
 			// The quads map their texels edge to edge: the last texel is one before the far edge.
 			State.TexelMin = PackClampedTexel(std::min(Quad.U0, Quad.U1), std::min(Quad.V0, Quad.V1));
@@ -235,6 +251,77 @@ namespace Weltall
 			}
 		}
 		Frames.Finish();
+	}
+
+	void AddFieldOccluders(const FFieldScene& Scene, const FFieldSceneMesh& Mesh, FFieldSceneDraw& Draw)
+	{
+		const FFloat3 Up = Draw.FloorUp;
+		if (Up.IsZero())
+		{
+			return;
+		}
+		const auto CornerAt = [&Mesh, &Draw](uint32 Index) -> const FFieldSceneCorner&
+		{ return Index < Mesh.Corners() ? Mesh.CornerList()[Index] : Draw.DynamicCorners[Index - Mesh.Corners()]; };
+		const auto ViewOf = [&Draw, &CornerAt](uint32 Index)
+		{
+			const FFieldSceneCorner& Corner = CornerAt(Index);
+			const FFloat4* Rows = &Draw.Objects[3 * static_cast<std::size_t>(Corner.Object)];
+			const FFloat3& At = Corner.Position;
+			return FFloat3(Rows[0].X * At.X + Rows[0].Y * At.Y + Rows[0].Z * At.Z + Rows[0].W,
+				Rows[1].X * At.X + Rows[1].Y * At.Y + Rows[1].Z * At.Z + Rows[1].W,
+				Rows[2].X * At.X + Rows[2].Y * At.Y + Rows[2].Z * At.Z + Rows[2].W);
+		};
+		// Only faces steeper than a bank of ground: what is flatter is ground, a slope or a roof, and darkens nothing.
+		const auto Add = [&](uint32 A, uint32 B, uint32 C)
+		{
+			const FFloat3 First = ViewOf(A);
+			const FFloat3 One = ViewOf(B) - First;
+			const FFloat3 Two = ViewOf(C) - First;
+			const FFloat3 Normal(One.Y * Two.Z - One.Z * Two.Y, One.Z * Two.X - One.X * Two.Z, One.X * Two.Y - One.Y * Two.X);
+			const float Along = Normal.X * Up.X + Normal.Y * Up.Y + Normal.Z * Up.Z;
+			const float Square = Normal.X * Normal.X + Normal.Y * Normal.Y + Normal.Z * Normal.Z;
+			if (Square > 0.0f && Along * Along < 0.3f * Square)
+			{
+				Draw.OccluderOrder.insert(Draw.OccluderOrder.end(), {A, B, C});
+			}
+		};
+		const uint32 Scenery = static_cast<uint32>(Scene.Polygons.size());
+		for (uint32 Polygon = 0; Polygon < Scenery; ++Polygon)
+		{
+			const FFieldScenePolygon& Source = Scene.Polygons[Polygon];
+			const FFieldSceneObject& Object = Scene.Objects[Source.Object];
+			if (Object.bHidden || Object.bBackground || Object.bPicture || Scene.PrimitiveOf(Source).IsSemiTransparent())
+			{
+				continue;
+			}
+			const bool bRedirected = Polygon < Draw.Redirects.size() && Draw.Redirects[Polygon] != FFieldSceneDraw::NoRedirect;
+			const uint32 FirstOf = bRedirected ? Mesh.Corners() + Draw.Redirects[Polygon] : Mesh.FirstCorner(Polygon);
+			for (uint32 At = FirstOf; At + 2 < FirstOf + Mesh.CornerCount(Polygon); At += 3)
+			{
+				Add(At, At + 1, At + 2);
+			}
+		}
+		for (const FFieldDrawRun& Run : Draw.Runs)
+		{
+			if (Run.Depth == EFieldRunDepth::None || Run.Depth == EFieldRunDepth::OutsideMask || Run.Depth == EFieldRunDepth::PushedBack
+				|| Run.Pass == static_cast<uint8>(EFieldPass::SemiTransparentTexels) || Run.Pass == static_cast<uint8>(EFieldPass::BlendAll))
+			{
+				continue;
+			}
+			for (uint32 At = Run.FirstVertex; At + 2 < Run.FirstVertex + Run.VertexCount; At += 3)
+			{
+				const uint32 Polygon = CornerAt(Draw.Order[At]).Polygon;
+				if (Polygon < Scenery)
+				{
+					continue;
+				}
+				const FFieldScenePolygonState& State = Polygon < Mesh.Polygons() ? Mesh.States()[Polygon] : Draw.DynamicPolygons[Polygon - Mesh.Polygons()];
+				if ((State.Flags & FieldPolygonFlags::Sprite) == 0)
+				{
+					Add(Draw.Order[At], Draw.Order[At + 1], Draw.Order[At + 2]);
+				}
+			}
+		}
 	}
 
 	void AddFieldShadowCasters(const FFieldScene& Scene, const FFieldFrame& Latest, const FFieldSceneMesh& Mesh, float Shade,

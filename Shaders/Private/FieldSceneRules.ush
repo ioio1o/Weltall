@@ -261,6 +261,34 @@ float4 ShadeFieldScenePixel(float2 TexCoord, float3 Color, uint PolygonIndex, ui
 		}
 		Rgb = bRaw ? Surface : saturate(Surface * Color * (255.0 / 128.0));
 	}
+	else if (Polygon.Texture != PSX_NO_TEXTURE && (Polygon.Flags & FLAG_SOFT_SHADOW) != 0)
+	{
+		// A floor shadow's blob averaged over five texels each way, what lies outside it empty. Its blend takes the colour
+		// away from the floor, so nothing is drawn as nothing.
+		const float2 Centered = TexCoord - 0.5;
+		const int2 Base = int2(floor(Centered));
+		const float2 Part = Centered - Base;
+		float3 Sum = 0.0;
+		for (int Y = -2; Y <= 3; ++Y)
+		{
+			for (int X = -2; X <= 3; ++X)
+			{
+				const int2 At = Base + int2(X, Y);
+				if (any(At < Unpack(Polygon.TexelMin)) || any(At > Unpack(Polygon.TexelMax)))
+				{
+					continue;
+				}
+				const FPsxTexel Texel = PsxFetchTexel(Vram, Polygon.Texture, At);
+				const float Across = X == -2 ? 1.0 - Part.x : X == 3 ? Part.x : 1.0;
+				const float Down = Y == -2 ? 1.0 - Part.y : Y == 3 ? Part.y : 1.0;
+				if (DrawnInPass(Texel.Kind))
+				{
+					Sum += Texel.Rgb * (Across * Down);
+				}
+			}
+		}
+		Rgb = saturate(Sum / 25.0 * Color * (255.0 / 128.0));
+	}
 	else if (Polygon.Texture != PSX_NO_TEXTURE)
 	{
 		const uint PolygonFilter = (Polygon.Flags & FLAG_SPRITE) != 0 ? SpriteFilter : Filter;

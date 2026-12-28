@@ -139,7 +139,10 @@ namespace Weltall
 	 * 1 - Alpha; with Packs, a texture pack's whole pictures in place of theirs (FSpriteFrameDrawer).
 	 */
 	void AddFieldCharacterQuads(const FFieldFrame& Latest, const FFieldFrame* Previous, const FViewBlend& Views,
-		const FFieldSceneMesh& Mesh, FFieldSceneDraw& Draw, IScenePictures* Packs, const FVram* SpriteVram);
+		const FFieldSceneMesh& Mesh, FFieldSceneDraw& Draw, IScenePictures* Packs, const FVram* SpriteVram, bool bSoftShadows);
+
+	/** Lists in Draw.OccluderOrder the steep faces of the scenery and of the gears' and children's models. */
+	void AddFieldOccluders(const FFieldScene& Scene, const FFieldSceneMesh& Mesh, FFieldSceneDraw& Draw);
 
 	/** The particles' quads as dynamic corners, their states and colours, each drawn between its two ticks' corners and colours. */
 	void AddFieldParticleQuads(const FFieldFrame& Latest, const FFieldFrame* Previous, const FViewBlend& Views,

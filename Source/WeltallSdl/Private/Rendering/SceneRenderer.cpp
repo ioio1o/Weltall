@@ -175,9 +175,14 @@ namespace Weltall::Sdl
 		/** The HD-2D light spill of the picture, an eighth its size on screen; null when there is none. */
 		SDL_GPUTexture* GlowTarget = nullptr;
 		SdlKit::FKeptTexture Glow;
-		/** The HD-2D ambient occlusion of the scene, half its size on screen; null when there is none. */
+		/** The HD-2D ambient occlusion of the scene, a quarter its size on screen each way; null when there is none. */
 		SDL_GPUTexture* OcclusionTarget = nullptr;
 		SdlKit::FKeptTexture Occlusion;
+		/** The depth of what occludes, alone. */
+		SDL_GPUTexture* OccluderTarget = nullptr;
+		SdlKit::FKeptTexture Occluders;
+		SdlKit::FStreamBuffer OccluderOrder{SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ};
+		std::vector<FFieldDrawRun> OccluderRuns;
 		/** The depth of the scene as the sun sees it, what that was drawn with, and how HD-2D reads it. */
 		SDL_GPUTexture* ShadowTarget = nullptr;
 		SdlKit::FKeptTexture Shadow;
@@ -248,6 +253,7 @@ namespace Weltall::Sdl
 		Ready.bDepthRead = false;
 		Ready.GlowTarget = nullptr;
 		Ready.OcclusionTarget = nullptr;
+		Ready.OccluderTarget = nullptr;
 		Ready.ShadowTarget = nullptr;
 		Ready.SpriteTarget = nullptr;
 		Ready.GroundTarget = nullptr;
@@ -303,10 +309,6 @@ namespace Weltall::Sdl
 		if (bHd2d && Hd2dStrengths.Light > 0.0f)
 		{
 			Ready.GlowTarget = Ready.Glow.Fit(Device, Format, std::max(1, Area.Width / 8), std::max(1, Area.Height / 8), SDL_GPU_SAMPLECOUNT_1, PictureUsage);
-		}
-		if (bHd2d && Ready.bDepthRead && Hd2dStrengths.Shading > 0.0f)
-		{
-			Ready.OcclusionTarget = Ready.Occlusion.Fit(Device, FPicturePasses::OcclusionFormat, std::max(1, Area.Width / 2), std::max(1, Area.Height / 2), SDL_GPU_SAMPLECOUNT_1, PictureUsage);
 		}
 		if (bHd2d && Ready.bDepthRead)
 		{
@@ -392,19 +394,19 @@ namespace Weltall::Sdl
 			}
 			Runs(ColorInto(Picture, nullptr, false), Draw.WaveRuns, RunCount);
 		}
-		if (Ready.ShadowTarget != nullptr || Ready.SpriteTarget != nullptr || Ready.GroundTarget != nullptr)
+		if (Ready.ShadowTarget != nullptr || Ready.SpriteTarget != nullptr || Ready.GroundTarget != nullptr || Ready.OccluderTarget != nullptr)
 		{
 			DrawShadow(Commands, Ready);
 		}
-		// After the characters' own depths are drawn, which it reads.
+		// After the characters' and the occluders' own depths are drawn, which it reads.
 		if (Ready.OcclusionTarget != nullptr)
 		{
 			SDL_GPUColorTargetInfo Color{};
 			Color.texture = Ready.OcclusionTarget;
 			Color.load_op = SDL_GPU_LOADOP_DONT_CARE;
 			Color.store_op = SDL_GPU_STOREOP_STORE;
-			const SdlKit::FRenderPass Pass(Commands, Color, std::max(1, Ready.Area.Width / 2), std::max(1, Ready.Area.Height / 2));
-			Passes->Hd2dOcclusion(Pass, Ready.DepthTarget, Ready.SpriteTarget, Ready.Width, Ready.Height, Ready.View);
+			const SdlKit::FRenderPass Pass(Commands, Color, std::max(1, Ready.Area.Width / 4), std::max(1, Ready.Area.Height / 4));
+			Passes->Hd2dOcclusion(Pass, Ready.DepthTarget, Ready.OccluderTarget, Ready.SpriteTarget, Ready.Width, Ready.Height, Ready.View, Ready.Draw->FloorUp);
 		}
 		if (Ready.GlowTarget != nullptr)
 		{
@@ -515,6 +517,20 @@ namespace Weltall::Sdl
 				SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
 		}
 
+		if (Hd2dStrengths.Shading > 0.0f && !Draw.OccluderOrder.empty() && Ready.OccluderOrder.SendList(Device, Copy, Draw.OccluderOrder))
+		{
+			const int32 Width = std::max(1, Area.Width / 4);
+			const int32 Height = std::max(1, Area.Height / 4);
+			Ready.OccluderRuns = {{0, static_cast<uint32>(Draw.OccluderOrder.size()), static_cast<uint8>(EFieldPass::Opaque)}};
+			Ready.OccluderTarget = Ready.Occluders.Fit(Device, DepthFormat, Width, Height, SDL_GPU_SAMPLECOUNT_1,
+				SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+			if (Ready.OccluderTarget != nullptr)
+			{
+				Ready.OcclusionTarget = Ready.Occlusion.Fit(Device, FPicturePasses::OcclusionFormat, Width, Height, SDL_GPU_SAMPLECOUNT_1,
+					SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+			}
+		}
+
 		const float Focus = Draw.SunFocus;
 		if (Hd2dStrengths.Shadows <= 0.0f || Draw.ShadowRuns.empty() || Focus <= 0.0f)
 		{
@@ -581,6 +597,11 @@ namespace Weltall::Sdl
 
 	void FSceneRenderer::DrawShadow(SDL_GPUCommandBuffer* Commands, const FReadyScene& Ready)
 	{
+		if (Ready.OccluderTarget != nullptr)
+		{
+			DrawDepth(Commands, Ready, Ready.OccluderTarget, Ready.OccluderOrder.Get(), Ready.Objects.Get(),
+				{Ready.View.ProjectionScale[0], Ready.View.ProjectionScale[1]}, Ready.OccluderRuns);
+		}
 		if (Ready.SpriteTarget != nullptr)
 		{
 			DrawDepth(Commands, Ready, Ready.SpriteTarget, Ready.SpriteOrder.Get(), Ready.Objects.Get(),

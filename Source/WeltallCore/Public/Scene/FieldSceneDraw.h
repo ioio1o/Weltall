@@ -51,6 +51,8 @@ namespace Weltall
 		 * TexelMin holds the fog's colour (red in the low byte), and in the top one its level, of 32.
 		 */
 		inline constexpr uint32 Fogged = 64;
+		/** A character's floor shadow, drawn blurred and a little broader. */
+		inline constexpr uint32 SoftShadow = 128;
 		/**
 		 * From this bit, a sprite's or particle's ordering-table entry plus one: against the depth buffer
 		 * it stands at the far edge of that entry, all its quads alike, so it sorts against the others of
@@ -353,6 +355,8 @@ namespace Weltall
 		/** What casts shadows: corners in threes, and the runs of them by the pass that draws their texels. */
 		std::vector<uint32> ShadowOrder;
 		std::vector<FFieldDrawRun> ShadowRuns;
+		/** What darkens the ground at its foot (walls, rocks, things standing; never the ground), corners in threes. */
+		std::vector<uint32> OccluderOrder;
 		/**
 		 * What gives a point of the view drawn (its x, y, z and 1) the depth it had in the tick's own, which the sprites'
 		 * ordering-table entries count in: its z, until the view moves on from the tick's.

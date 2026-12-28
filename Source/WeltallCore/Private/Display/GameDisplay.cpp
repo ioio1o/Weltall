@@ -23,6 +23,7 @@ namespace Weltall
 		{
 			FFieldRenderOptions Options = Settings.Field;
 			Options.ShadowShade = Settings.Display.bHd2d ? 0.25f * static_cast<float>(Settings.Display.Shadows) : 0.0f;
+			Options.bSoftContact = Settings.Display.bHd2d && static_cast<int>(Settings.Display.ContactShading) > 0;
 			return Options;
 		}
 	}
