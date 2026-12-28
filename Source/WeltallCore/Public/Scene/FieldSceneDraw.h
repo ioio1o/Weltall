@@ -346,8 +346,8 @@ namespace Weltall
 		/** Towards the sun in view space, fixed in the world, and how far ahead the characters stand; zero where no shadows are cast. */
 		FFloat3 Sun;
 		float SunFocus = 0.0f;
-		/** A point fixed in the world, in view space, that the shadow map's texels are held to. */
-		FFloat3 SunAnchor;
+		/** World to view space as the scenery is drawn: every move of the drawing is made on it too. */
+		FAffine SceneView = FAffine::Identity();
 		/** The world's up as the view shows it between the ticks, which the shadow map's axes stand on. */
 		FFloat3 SunUp;
 		/** The characters' shadows laid on the ground, corners in threes, drawn apart so that their edges can be softened. */
@@ -396,6 +396,17 @@ namespace Weltall
 	 * a fraction of the original's pixel from tick to tick, which a display many times its size shows.
 	 */
 	WELTALLCORE_API void UnroundFieldSceneView(FFieldSceneDraw& Draw, const FFieldFrame& Latest, const FFieldFrame* Previous, float Alpha);
+
+	/** The shadow map's side in texels (Hd2d.hlsl reads by it). */
+	inline constexpr int32 FieldShadowMapSize = 1024;
+
+	/**
+	 * The rows taking a view-space point to the shadow map's camera (x right, y down, z ahead, from Distance before the map's
+	 * middle), the map Half view units to each side about the view's middle at Draw.SunFocus. The camera is set up in the
+	 * world, under a sun fixed there, its texels' corners on fixed places of it: what stands still falls on the same texels
+	 * whatever the view does, and its shadows' edges do not flicker. False where the view flattens space.
+	 */
+	WELTALLCORE_API bool FieldShadowRows(const FFieldSceneDraw& Draw, float Half, float Distance, std::array<std::array<float, 4>, 3>& Rows);
 
 	/**
 	 * How far a scene staged before a picture stretches across a target of this size: its width over the original screen's (the

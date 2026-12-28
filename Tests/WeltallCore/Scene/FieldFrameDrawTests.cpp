@@ -52,8 +52,54 @@ TEST_CASE("A field's drawing moved to another view shows each point where that v
 	FFieldSceneDraw Draw;
 	Draw.Objects = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}};
 	Draw.DynamicCorners.emplace_back().Position = FFloat3(ViewPoint(From, World));
+	// A sun that stands over one of the world's ways.
+	Draw.SceneView = FAffine::From(From);
+	Draw.Sun = (FFloat3(ViewPoint(From, {0, -100, 0})) - FFloat3(ViewPoint(From, {0, 0, 0}))).Normalized();
+	Draw.SunUp = Draw.Sun;
 	MoveFieldSceneView(Draw, FAffine::From(From), FAffine::From(To));
 	CHECK((Seen(Draw, 0) - FFloat3(ViewPoint(To, World))).Length() < 0.01f);
+	CHECK((FFloat3(Draw.SceneView.Place({100.0f, 50.0f, -30.0f})) - FFloat3(ViewPoint(To, World))).Length() < 0.01f);
+	CHECK((Draw.Sun - FFloat3(0.0f, -1.0f, 0.0f)).Length() < 0.001f);
+	CHECK((Draw.SunUp - Draw.Sun).Length() < 0.001f);
+}
+
+TEST_CASE("A field's shadow map holds what stands still on the same texels whatever the view does", "[Scene]")
+{
+	// Views turned about the vertical, moved, and rounded as the GTE's matrices are.
+	const auto Where = [](float Turn, float X, float Z, const std::array<float, 3>& Point)
+	{
+		FFieldSceneDraw Draw;
+		const auto Rounded = [](double Value) { return static_cast<float>(std::floor(Value * 4096.0) / 4096.0); };
+		Draw.SceneView.M = {{{Rounded(3.0 * std::cos(Turn)), 0.0f, Rounded(3.0 * std::sin(Turn))}, {0.0f, 3.0f, 0.0f},
+			{Rounded(-3.0 * std::sin(Turn)), 0.0f, Rounded(3.0 * std::cos(Turn))}}};
+		Draw.SceneView.T = {X, 100.0f, Z};
+		Draw.SunFocus = 2000.0f;
+		std::array<std::array<float, 4>, 3> Rows;
+		REQUIRE(FieldShadowRows(Draw, 3000.0f, 512.0f * 3000.0f, Rows));
+		const std::array<float, 3> Seen = Draw.SceneView.Place(Point);
+		std::array<float, 2> Texel;
+		for (std::size_t Row = 0; Row < 2; ++Row)
+		{
+			const float At = Rows[Row][0] * Seen[0] + Rows[Row][1] * Seen[1] + Rows[Row][2] * Seen[2] + Rows[Row][3];
+			Texel[Row] = At / (6000.0f / FieldShadowMapSize);
+		}
+		return Texel;
+	};
+	const std::array<float, 3> Point{5200.0f, -40.0f, -7100.0f};
+	const std::array<float, 2> First = Where(0.3f, -500.0f, 9000.0f, Point);
+	for (int32 Step = 1; Step <= 40; ++Step)
+	{
+		const float Turn = 0.3f + 0.013f * static_cast<float>(Step);
+		// Where the view's middle then lies, the point standing near it.
+		const std::array<float, 2> Now = Where(Turn, -500.0f + 7.3f * static_cast<float>(Step) - 3.0f * (std::cos(Turn) * 5200.0f - std::sin(Turn) * 7100.0f)
+			+ 3.0f * (std::cos(0.3f) * 5200.0f - std::sin(0.3f) * 7100.0f), 9000.0f - 3.0f * (-std::sin(Turn) * 5200.0f - std::cos(Turn) * 7100.0f)
+			+ 3.0f * (-std::sin(0.3f) * 5200.0f - std::cos(0.3f) * 7100.0f), Point);
+		for (std::size_t Axis = 0; Axis < 2; ++Axis)
+		{
+			const float Moved = Now[Axis] - First[Axis];
+			CHECK(std::fabs(Moved - std::round(Moved)) < 0.05f);
+		}
+	}
 }
 
 TEST_CASE("A pack's whole picture of a sprite's frame takes the place of its parts", "[Scene]")

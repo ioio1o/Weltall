@@ -63,6 +63,7 @@ namespace Weltall
 			{
 				return;
 			}
+			Draw.SceneView = Move.After(Draw.SceneView);
 			const FFloat4 Depth = Draw.TickDepth;
 			const auto Through = [&Back, &Depth](std::size_t Column) { return Back.M[0][Column] * Depth.X + Back.M[1][Column] * Depth.Y + Back.M[2][Column] * Depth.Z; };
 			Draw.TickDepth = FFloat4(Through(0), Through(1), Through(2), Back.T[0] * Depth.X + Back.T[1] * Depth.Y + Back.T[2] * Depth.Z + Depth.W);
@@ -91,6 +92,14 @@ namespace Weltall
 					Rows[Row] = FFloat4(Moved.M[Row][0], Moved.M[Row][1], Moved.M[Row][2], Moved.T[Row]);
 				}
 			}
+		}
+
+		/** The sun turned with the scene: left in the view moved from, it would swing over the scenery as the camera moved. */
+		void MoveFieldSun(FFieldSceneDraw& Draw, const FAffine& Move)
+		{
+			const auto Turned = [&Move](const FFloat3& Way) { return FFloat3(Move.Turn({Way.X, Way.Y, Way.Z})).Normalized(); };
+			Draw.Sun = Turned(Draw.Sun);
+			Draw.SunUp = Turned(Draw.SunUp);
 		}
 
 		/** What takes a frame's view space to its unrounded view's, where the frame knows it and the two are one view. */
@@ -133,6 +142,39 @@ namespace Weltall
 			}
 		}
 		MoveFieldSceneObjects(Draw, Move);
+		MoveFieldSun(Draw, Move);
+	}
+
+	bool FieldShadowRows(const FFieldSceneDraw& Draw, float Half, float Distance, std::array<std::array<float, 4>, 3>& Rows)
+	{
+		FAffine World;
+		if (!Draw.SceneView.Invert(World))
+		{
+			return false;
+		}
+		// The world's ways (up is -y): the sun over its -x and -z, as the frame's Sun has it, and the map's right and down.
+		const FFloat3 Sun = FFloat3(-0.6f, -1.0f, -0.4f).Normalized();
+		const FFloat3 Right = FFloat3(0.4f, 0.0f, -0.6f).Normalized();
+		const FFloat3 Forward = Sun * -1.0f;
+		const FFloat3 Down(Forward.Y * Right.Z - Forward.Z * Right.Y, Forward.Z * Right.X - Forward.X * Right.Z, Forward.X * Right.Y - Forward.Y * Right.X);
+		const FFloat3 Axes[3] = {Right, Down, Forward};
+		const auto Dot = [](const FFloat3& A, const std::array<float, 3>& B) { return A.X * B[0] + A.Y * B[1] + A.Z * B[2]; };
+		// The field's world is 3 view units to one of its own; the view's matrix holds it only to a rounding.
+		constexpr float Scale = 3.0f;
+		const std::array<float, 3> Middle = World.Place({0.0f, 0.0f, Draw.SunFocus});
+		const float Texel = 2.0f * Half / static_cast<float>(FieldShadowMapSize);
+		for (std::size_t Row = 0; Row < 3; ++Row)
+		{
+			const FFloat3& Axis = Axes[Row];
+			float From = Scale * Dot(Axis, Middle);
+			From = Row < 2 ? std::floor(From / Texel) * Texel : From - Distance;
+			for (std::size_t Column = 0; Column < 3; ++Column)
+			{
+				Rows[Row][Column] = Scale * Dot(Axis, {World.M[0][Column], World.M[1][Column], World.M[2][Column]});
+			}
+			Rows[Row][3] = Scale * Dot(Axis, World.T) - From;
+		}
+		return true;
 	}
 
 	void MoveFieldSceneView(FFieldSceneDraw& Draw, const FAffine& From, const FAffine& To)
@@ -141,7 +183,9 @@ namespace Weltall
 		if (From.Invert(Back))
 		{
 			// A view-space point back to the world, then into To's view.
-			MoveFieldSceneObjects(Draw, To.After(Back));
+			const FAffine Move = To.After(Back);
+			MoveFieldSceneObjects(Draw, Move);
+			MoveFieldSun(Draw, Move);
 		}
 	}
 
@@ -305,11 +349,9 @@ namespace Weltall
 			Draw.ProjectionDistance = Lerp(static_cast<float>(Before->View.ProjectionDistance), Draw.ProjectionDistance, Alpha);
 		}
 		const FViewBlend Views = ViewsBetween(Latest, Before, Alpha);
-		// The sun and its anchor move with the camera between the ticks, as the scene does.
+		// The sun moves with the camera between the ticks, as the scene does.
 		const auto Turned = [&Views](const FFloat3& Way) { return FFloat3(Views.Between.Turn({Way.X, Way.Y, Way.Z})).Normalized(); };
-		const std::array<float, 3> Origin = Views.Between.Place({static_cast<float>(WorldToView.T[0]), static_cast<float>(WorldToView.T[1]),
-			static_cast<float>(WorldToView.T[2])});
-		Draw.SunAnchor = FFloat3(Origin);
+		Draw.SceneView = FAffine::From(WorldToView);
 		Draw.SunUp = Draw.FloorUp;
 		if (Before != nullptr)
 		{
