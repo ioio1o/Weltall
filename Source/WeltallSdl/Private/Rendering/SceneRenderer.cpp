@@ -469,6 +469,17 @@ namespace Weltall::Sdl
 				SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Shadows cannot be drawn: %s", SDL_GetError());
 				return;
 			}
+			// A surface the sun only grazes shades itself across the reads about a point, in stripes that crawl as the camera
+			// moves: in the map it stands three texels of its slope farther, as far as those reads reach. Depth is reversed.
+			Info.rasterizer_state.enable_depth_bias = true;
+			Info.rasterizer_state.depth_bias_slope_factor = -3.0f;
+			ShadowMapPipeline = SdlKit::FGpuPipeline(Device, SDL_CreateGPUGraphicsPipeline(Device, &Info));
+			if (!ShadowMapPipeline)
+			{
+				SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Shadows cannot be drawn: %s", SDL_GetError());
+				ShadowPipeline = {};
+				return;
+			}
 		}
 		// These passes' own polygons, the mesh's and then the frame's, read as one list: sprites stand where they are, not at
 		// their ordering-table entries' depths, and nothing is left out for facing away, or walls would cast no shadow.
@@ -538,10 +549,12 @@ namespace Weltall::Sdl
 		}
 		// Half the width of the ground the map covers, in steps, so that its texels do not change size as the camera moves.
 		const float Wanted = 1.6f * Focus / std::max(Ready.View.ProjectionScale[0], 0.1f);
-		// Kept until what is wanted leaves it well behind: at a step's edge the map would otherwise change size from frame to frame.
-		if (Wanted > ShadowHalf || Wanted < ShadowHalf / 1.6f)
+		// Fitted once to each map, with room to spare, and kept: every change redraws all the shadows' edges at once. Only a
+		// camera gone far nearer or farther fits it again.
+		if (ShadowMesh != Ready.Mesh.get() || Wanted > ShadowHalf * 1.25f || Wanted < ShadowHalf / 3.0f)
 		{
-			ShadowHalf = std::pow(1.3f, std::ceil(std::log(Wanted) / std::log(1.3f)));
+			ShadowMesh = Ready.Mesh.get();
+			ShadowHalf = 1.25f * Wanted;
 		}
 		const float Half = ShadowHalf;
 		// The sun is so far off that its camera is as good as parallel: from near by, a shadow's edge moved against the map's
@@ -636,7 +649,7 @@ namespace Weltall::Sdl
 		Depth.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
 		Depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
 		SDL_GPURenderPass* Pass = SDL_BeginGPURenderPass(Commands, nullptr, 0, &Depth);
-		SDL_BindGPUGraphicsPipeline(Pass, ShadowPipeline.Get());
+		SDL_BindGPUGraphicsPipeline(Pass, Target == Ready.ShadowTarget ? ShadowMapPipeline.Get() : ShadowPipeline.Get());
 		SDL_GPUBuffer* const VertexStorage[VertexBuffers] = {Mesh.Corners(), Ready.DynamicCorners.Get(), Order, Objects,
 			Ready.Colors.Get(), Mesh.Polygons(), Ready.ShadowPolygons.Get()};
 		SDL_GPUBuffer* const PixelStorage[PixelBuffers] = {Mesh.Polygons(), Ready.ShadowPolygons.Get()};
