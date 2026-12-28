@@ -143,7 +143,7 @@ float GroundShade(float2 At, float Unit)
 	return Sum / 36.0;
 }
 
-// The ground's occlusion around the place Uv of the area: four smooth reads, each of the ground's pixels alone.
+// The occlusion around the place Uv of the area: four smooth reads, characters' places left out.
 float OcclusionAt(float2 Uv)
 {
 	uint Width, Height;
@@ -232,8 +232,8 @@ float4 MainPS(float4 Position : SV_Position) : SV_Target0
 		if (Shading > 0.0 && !bSprite)
 		{
 			// Tinted as the shadows are, not blackened.
-			const float Occlusion = saturate(OcclusionAt(Uv) * (Shading * 0.55)) * (1.0 - Soft * DofStrength);
-			Color *= lerp(float3(1.0, 1.0, 1.0), float3(0.40, 0.44, 0.58), Occlusion);
+			const float Occlusion = saturate(OcclusionAt(Uv) * (Shading * 0.75)) * (1.0 - Soft * DofStrength);
+			Color *= lerp(float3(1.0, 1.0, 1.0), float3(0.30, 0.33, 0.46), Occlusion);
 		}
 	}
 	if (Focus > 0.0 && Depth > 0.0)

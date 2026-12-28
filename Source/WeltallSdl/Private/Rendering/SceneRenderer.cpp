@@ -175,7 +175,7 @@ namespace Weltall::Sdl
 		/** The HD-2D light spill of the picture, an eighth its size on screen; null when there is none. */
 		SDL_GPUTexture* GlowTarget = nullptr;
 		SdlKit::FKeptTexture Glow;
-		/** The HD-2D ambient occlusion of the scene, a quarter its size on screen each way; null when there is none. */
+		/** The HD-2D ambient occlusion of the scene, a third its size on screen each way; null when there is none. */
 		SDL_GPUTexture* OcclusionTarget = nullptr;
 		SdlKit::FKeptTexture Occlusion;
 		/** The depth of what occludes, alone. */
@@ -405,7 +405,7 @@ namespace Weltall::Sdl
 			Color.texture = Ready.OcclusionTarget;
 			Color.load_op = SDL_GPU_LOADOP_DONT_CARE;
 			Color.store_op = SDL_GPU_STOREOP_STORE;
-			const SdlKit::FRenderPass Pass(Commands, Color, std::max(1, Ready.Area.Width / 4), std::max(1, Ready.Area.Height / 4));
+			const SdlKit::FRenderPass Pass(Commands, Color, std::max(1, Ready.Area.Width / 3), std::max(1, Ready.Area.Height / 3));
 			Passes->Hd2dOcclusion(Pass, Ready.DepthTarget, Ready.OccluderTarget, Ready.SpriteTarget, Ready.Width, Ready.Height, Ready.View, Ready.Draw->FloorUp);
 		}
 		if (Ready.GlowTarget != nullptr)
@@ -519,8 +519,8 @@ namespace Weltall::Sdl
 
 		if (Hd2dStrengths.Shading > 0.0f && !Draw.OccluderOrder.empty() && Ready.OccluderOrder.SendList(Device, Copy, Draw.OccluderOrder))
 		{
-			const int32 Width = std::max(1, Area.Width / 4);
-			const int32 Height = std::max(1, Area.Height / 4);
+			const int32 Width = std::max(1, Area.Width / 3);
+			const int32 Height = std::max(1, Area.Height / 3);
 			Ready.OccluderRuns = {{0, static_cast<uint32>(Draw.OccluderOrder.size()), static_cast<uint8>(EFieldPass::Opaque)}};
 			Ready.OccluderTarget = Ready.Occluders.Fit(Device, DepthFormat, Width, Height, SDL_GPU_SAMPLECOUNT_1,
 				SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);

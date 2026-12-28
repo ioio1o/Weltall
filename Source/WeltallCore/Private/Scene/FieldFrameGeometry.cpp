@@ -206,7 +206,7 @@ namespace Weltall
 			const uint32 Polygon = Mesh.Polygons() + static_cast<uint32>(Draw.DynamicPolygons.size());
 			// A floor shadow to be blurred is drawn broader, with room about its texels for the blur.
 			const bool bSoft = bSoftShadows && Latest.Characters[Entry.Character].bOnFloor;
-			const float Broader = bSoft ? 1.6f : 1.0f;
+			const float Broader = bSoft ? 2.1f : 1.0f;
 			const float Room = bSoft ? 1.375f : 1.0f;
 			FFloat3 Middle;
 			for (std::size_t Corner = 0; Corner < 4; ++Corner)
